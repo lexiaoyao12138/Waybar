@@ -1,0 +1,8 @@
+/build/
+/.deps/
+/.agents/
+/.aws/
+/.codex/
+/artifacts/
+__pycache__/
+*.pyc

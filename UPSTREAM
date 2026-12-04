@@ -1,0 +1,4 @@
+Source: https://github.com/Alexays/Waybar.git
+Tag: 0.16.0
+Commit: 1b6b8026a20a1c12a0a97c3c017631c0324b9991
+The upstream/ directory contains vendored sources plus local changes.

@@ -19,7 +19,7 @@
 
 内存按 MemAvailable 计算；磁盘为 used/(used+available)，保留旧脚本对保留空间的处理。网速使用单调时钟及十进制字节单位，断线显示 N/A，重连或计数器下降重新建立基线。默认网卡为本机 `ens18`，可在模块 `interface` 中配置。无权限或无效数据不显示伪造的 0%。
 
-图标和文字沿用已安装字体：SF Pro Display、Noto Sans CJK SC、FontAwesome、JetBrainsMono Nerd Font Propo；字体本体未打包。CPU、内存、磁盘已取消左键启动 btop，右键仍打开终端。其他点击行为沿用现有程序，通过 `$HOME/.local/bin` 找到，无固定用户名或 UID。QML 面板仍依赖已有 omarchy-waybar；未修改其设置、代码或服务。
+图标和文字沿用已安装字体：SF Pro Display、Noto Sans CJK SC、FontAwesome、JetBrainsMono Nerd Font Propo；字体本体未打包。CPU、内存、磁盘已取消左键启动 btop，右键仍打开终端。其他点击行为沿用现有程序，通过 `$HOME/.local/bin` 找到，无固定用户名或 UID。QML 面板仍依赖已有 omarchy-waybar；外框连续圆角的独立补丁与部署方式见下文。
 
 ## 构建与测试
 
@@ -41,3 +41,15 @@ python3 scripts/deploy.py rollback
 ```
 
 安装到 `~/.local/bin/waybar-lexiaoyao`，增加独立的 systemd 用户服务 drop-in，保留 `/usr/bin/waybar` 和原有配置。新程序确认运行后停用旧 Python 采样服务。安装前的文件和服务状态保存在 `~/.local/state/waybar-lexiaoyao/`；启动检查失败自动恢复。
+
+## 插件弹窗连续圆角
+
+日历、网络、音频使用独立的 layer-shell 透明窗口，不受 niri 普通窗口规则的圆角裁剪影响。`integrations/continuous-panel-corners.patch` 为共用的 `KeyboardPanel` 外框启用半径 18 逻辑像素的四阶超椭圆，与本机 niri 的 `rounding_alpha.frag` 相同。背景和边框共用轮廓，保留渐变和分边宽度支持；内部控件沿用原样。每角 64 段的轮廓在 2× 缩放下最大弦线误差小于 0.01 个设备像素。
+
+```sh
+python3 scripts/deploy_panel_corners.py
+```
+
+部署前检查补丁可应用且插件服务已运行，备份后同步 `~/Projects/waybar-plugins` 源码与 `~/.local/share/omarchy-waybar` 安装资源，只重启 `omarchy-waybar.service`。补丁面向修改前的五个文件，已应用时会拒绝重复部署。备份及回退命令在部署输出中；回退使用 `python3 scripts/deploy_panel_corners.py --rollback <备份目录>`。不需要重新编译 Waybar 或 Qt 插件程序。
+
+已验证三个面板均可加载、1×/2× 外框渲染、16 种边框边组合及未启用连续圆角时原有几何输出不变。预览与日志保存在忽略的 `artifacts/rounded-panels/`。

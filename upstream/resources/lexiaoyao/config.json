@@ -145,14 +145,17 @@
   },
   "lexiaoyao/cpu": {
     "tooltip": false,
+    "cursor": false,
     "on-click-right": "$HOME/.local/bin/niri-terminal"
   },
   "lexiaoyao/memory": {
     "tooltip": false,
+    "cursor": false,
     "on-click-right": "$HOME/.local/bin/niri-terminal"
   },
   "lexiaoyao/disk": {
     "tooltip": false,
+    "cursor": false,
     "on-click-right": "$HOME/.local/bin/niri-terminal"
   }
 }

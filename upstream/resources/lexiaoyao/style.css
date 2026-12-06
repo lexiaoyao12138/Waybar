@@ -55,8 +55,7 @@ window#waybar > box { background: transparent; }
     font-size: 15px;
 }
 #custom-clock:hover, #custom-omarchy:hover, #custom-audio:hover, #custom-network:hover,
-#bluetooth:hover, #custom-power:hover, #custom-expand-icon:hover,
-#lexiaoyao-cpu:hover, #lexiaoyao-memory:hover, #lexiaoyao-disk:hover {
+#bluetooth:hover, #custom-power:hover, #custom-expand-icon:hover {
     background: rgba(255,255,255,0.10);
 }
 #lexiaoyao-cpu.warning, #lexiaoyao-memory.warning, #lexiaoyao-disk.warning { color: #f0c483; }

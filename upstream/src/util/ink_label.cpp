@@ -66,7 +66,9 @@ bool InkLabel::on_draw(const Cairo::RefPtr<Cairo::Context>& cr) {
   const double content = w - padding.get_left() - padding.get_right() - border.get_left() - border.get_right();
   const double stretch = content * r.scale / r.width();
   const double x = padding.get_left() + border.get_left();
-  double center = r.center_y;
+  double center = g_object_get_data(G_OBJECT(gobj()), "waybar-optical-center-bounds")
+                      ? (r.top + r.bottom + 1) / 2.0
+                      : r.center_y;
   const auto reference_markup = verticalReferenceMarkup();
   if (!reference_markup.empty()) {
     // Center the reference once in font coordinates, then keep its baseline for

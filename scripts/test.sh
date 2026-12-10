@@ -2,6 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 mkdir -p build artifacts
+python3 tests/deploy.py
 c++ -std=c++20 -O2 -I upstream/include tests/metrics.cpp -lfmt -o build/test-metrics
 build/test-metrics
 c++ -std=c++20 -O2 -I upstream/include tests/optical.cpp upstream/src/util/ink_label.cpp $(pkg-config --cflags --libs gtkmm-3.0) -o build/test-optical

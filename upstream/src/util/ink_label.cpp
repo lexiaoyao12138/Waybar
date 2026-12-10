@@ -64,7 +64,7 @@ bool InkLabel::on_draw(const Cairo::RefPtr<Cairo::Context>& cr) {
   const auto padding = style->get_padding(style->get_state());
   const auto border = style->get_border(style->get_state());
   const double content = w - padding.get_left() - padding.get_right() - border.get_left() - border.get_right();
-  const double stretch = content * r.scale / r.width();
+  const double stretch = fitAllocationWidth() ? content * r.scale / r.width() : 1.0;
   const double x = padding.get_left() + border.get_left();
   double center = g_object_get_data(G_OBJECT(gobj()), "waybar-optical-center-bounds")
                       ? (r.top + r.bottom + 1) / 2.0

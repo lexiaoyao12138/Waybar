@@ -47,17 +47,23 @@ inline double diskUsage(uint64_t blocks, uint64_t free, uint64_t available) {
 }
 // Python round() uses ties-to-even; retain that behavior for legacy readouts.
 inline int rounded(double value) { return static_cast<int>(std::nearbyint(value)); }
-inline std::string percent(double value, bool cpu = false) {
-  int n = rounded(std::clamp(value, 0.0, 100.0));
-  return cpu ? fmt::format("{:02d}%", n) : fmt::format("{}%", n);
+inline std::string percent(double value, bool = false) {
+  int n = rounded(std::clamp(value, 0.0, 99.0));
+  return fmt::format("{:02d}%", n);
 }
 inline std::string rate(double value) {
-  const char* units[] = {"B/s", "KB/s", "MB/s", "GB/s", "TB/s"};
-  int unit = 0;
-  value = std::max(0.0, value);
-  while (unit < 4 && std::nearbyint(value) >= 1000) { value /= 1000; ++unit; }
-  if (std::nearbyint(value*100)/100 < 10) return fmt::format("{:.2f} {}", value, units[unit]);
-  if (std::nearbyint(value*10)/10 < 100) return fmt::format("{:.1f} {}", value, units[unit]);
-  return fmt::format("{} {}", std::min(999, rounded(value)), units[unit]);
+  const char* units[] = {"KB/s", "MB/s", "GB/s", "TB/s", "PB/s", "EB/s", "ZB/s", "YB/s"};
+  // Input is bytes/s; display at least 0.01 KB/s, including an idle link.
+  size_t unit = 0;
+  value = std::max(0.01, value / 1000.0);
+  for (;;) {
+    // Count the formatted characters so rounding across 10/100 also fits.
+    auto number = fmt::format("{:.2f}", value);
+    if (number.size() > 4) number = fmt::format("{:.1f}", value);
+    if (number.size() <= 4) return number + " " + units[unit];
+    if (unit == std::size(units) - 1) return "99.9 " + std::string(units[unit]);
+    value /= 1000;
+    ++unit;
+  }
 }
 }

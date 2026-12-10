@@ -11,6 +11,7 @@ class InkLabel : public Gtk::Label {
  protected:
   virtual int rasterScale() const { return get_scale_factor(); }
   virtual std::string verticalReferenceMarkup() const { return {}; }
+  virtual bool fitAllocationWidth() const { return true; }
   void get_preferred_width_vfunc(int& minimum, int& natural) const override;
   bool on_draw(const Cairo::RefPtr<Cairo::Context>& cr) override;
  private:

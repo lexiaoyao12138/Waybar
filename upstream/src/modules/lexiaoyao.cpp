@@ -113,7 +113,7 @@ void Lexiaoyao::update() {
     if(metric_.starts_with("net-")) {
       auto space=text.find(' ');
       if(space!=std::string::npos) text.replace(space,1," ");
-      else text="--.-- KB/s";
+      else text="-.-- KB/s";
     }
     value_.set_markup("<span font_features=\"tnum=1\">"+text+"</span>");
     last_=r.text;

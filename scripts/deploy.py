@@ -64,8 +64,11 @@ shutil.copy2(HOME_DIR/'.config/systemd/user'/BAR,backup/'original-service.conf')
 try:
     BINARY.parent.mkdir(parents=True,exist_ok=True)
     temp=BINARY.with_suffix('.new');shutil.copy2(source,temp);os.chmod(temp,0o755);os.replace(temp,BINARY)
-    DROPIN.parent.mkdir(parents=True,exist_ok=True)
-    DROPIN.write_text('[Service]\nExecStart=\nExecStart=%h/.local/bin/waybar-lexiaoyao --config builtin:lexiaoyao --style builtin:lexiaoyao\n')
+    # Existing installations may use an external config with custom widgets.
+    # Updating the binary must not reset their launch arguments to the defaults.
+    if not DROPIN.exists():
+        DROPIN.parent.mkdir(parents=True,exist_ok=True)
+        DROPIN.write_text('[Service]\nExecStart=\nExecStart=%h/.local/bin/waybar-lexiaoyao --config builtin:lexiaoyao --style builtin:lexiaoyao\n')
     ctl('daemon-reload');ctl('restart',BAR)
     # Wait beyond initial setup and the first CPU sampling window.
     time.sleep(4)

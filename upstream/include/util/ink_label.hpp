@@ -1,6 +1,7 @@
 #pragma once
 
 #include <gtkmm/label.h>
+#include <vector>
 
 namespace waybar::util {
 // Opt-in label whose horizontal request is its painted ink, rather than font advances.
@@ -8,6 +9,13 @@ namespace waybar::util {
 class InkLabel : public Gtk::Label {
  public:
   void setOpticalAlign(bool enabled) { optical_ = enabled; queue_resize(); queue_draw(); }
+  // Keep both painted edges fixed; absorb spare width inside a text separator.
+  // Empty samples use the current format's tabular advances (e.g. a clock).
+  void setFixedReadout(const std::vector<std::string>& samples = {},
+                       const std::string& separator = {}) {
+    optical_ = true; fixed_ = true; samples_ = samples; separator_ = separator;
+    queue_resize(); queue_draw();
+  }
  protected:
   virtual int rasterScale() const { return get_scale_factor(); }
   virtual std::string verticalReferenceMarkup() const { return {}; }
@@ -21,9 +29,15 @@ class InkLabel : public Gtk::Label {
     double center_y = 0;
     double baseline = 0;
     int scale = 1;
+    double split = -1;
     int width() const { return right < left ? 0 : right - left + 1; }
   };
-  Raster rasterize(const std::string& markup = {}) const;
+  Raster rasterize(const std::string& markup = {}, bool reference_digits = false) const;
+  PangoLayout* readoutLayout(const std::string& markup = {}) const;
+  int fixedWidth() const;
   bool optical_ = false;
+  bool fixed_ = false;
+  std::vector<std::string> samples_;
+  std::string separator_;
 };
 }

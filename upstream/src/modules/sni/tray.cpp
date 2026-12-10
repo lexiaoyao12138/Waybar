@@ -59,6 +59,15 @@ void Tray::checkIgnoreList(std::unique_ptr<Item>* item_ptr) {
 void Tray::queueUpdate() { dp.emit(); }
 
 void Tray::onAdd(std::unique_ptr<Item>& item) {
+  // Filter after the item's stable Id has loaded. Other tray instances can
+  // display the remaining applications without sharing/reparenting widgets.
+  const auto& included = config_["include-list"];
+  if (included.isArray() &&
+      std::none_of(included.begin(), included.end(), [&item](const Json::Value& id) {
+        return id.isString() && id.asString() == item->id;
+      })) {
+    return;
+  }
   spdlog::info("Tray::onAdd - item bus_name='{}', category='{}', icon_name='{}', title='{}'",
                item->bus_name, item->category, item->icon_name, item->title);
 

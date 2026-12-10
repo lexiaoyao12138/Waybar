@@ -15,13 +15,14 @@
   "modules-right": [
     "tray",
     "bluetooth",
-    "custom/network",
-    "custom/audio",
-    "lexiaoyao/net-up",
     "lexiaoyao/net-down",
+    "lexiaoyao/net-up",
     "lexiaoyao/cpu",
     "lexiaoyao/memory",
     "lexiaoyao/disk",
+    "tray#system",
+    "custom/audio",
+    "custom/network",
     "custom/power"
   ],
   "custom/omarchy": {
@@ -89,7 +90,11 @@
       "verba": "resource:///org/lexiaoyao/waybar/icons/microphone.svg",
       "Fcitx": "resource:///org/lexiaoyao/waybar/icons/keyboard.svg"
     },
-    "optical-align": true
+    "optical-align": true,
+    "ignore-list": [
+      "Fcitx",
+      "Cachy-Update"
+    ]
   },
   "niri/workspaces": {
     "format": "{value}",
@@ -157,5 +162,28 @@
     "tooltip": false,
     "cursor": false,
     "on-click-right": "$HOME/.local/bin/niri-terminal"
+  },
+  "tray#system": {
+    "icon-size": 14,
+    "spacing": 8,
+    "tooltip": false,
+    "show-passive-items": true,
+    "icons": {
+      "flameshot": "resource:///org/lexiaoyao/waybar/icons/camera.svg",
+      "Motrix_status_icon_*": "resource:///org/lexiaoyao/waybar/icons/download.svg",
+      "Cachy-Update": "resource:///org/lexiaoyao/waybar/icons/shop.svg",
+      "Antigravity_status_icon_*": "resource:///org/lexiaoyao/waybar/icons/antigravity-curve.svg",
+      "verba": "resource:///org/lexiaoyao/waybar/icons/microphone.svg",
+      "Fcitx": "resource:///org/lexiaoyao/waybar/icons/keyboard.svg"
+    },
+    "optical-align": true,
+    "include-list": [
+      "Cachy-Update",
+      "Fcitx"
+    ],
+    "orders": {
+      "Cachy-Update": 1,
+      "Fcitx": 2
+    }
   }
 }

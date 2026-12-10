@@ -68,6 +68,10 @@ might not work for some Electron apps (see https://github.com/electron/electron/
 	typeof: array ++
 	List of strings used to hide matching tray items. An item is hidden when any string in the list is found (as a substring) in the item's bus name, category, icon name, id or title.
 
+*include-list*: ++
+	typeof: array ++
+	When present, only display tray items whose application Id exactly matches a string in this list. An empty list displays no items. Use separate named tray instances and *orders* to place selected items independently of other applications.
+
 # EXAMPLES
 
 ```

@@ -41,6 +41,8 @@ ALabel::ALabel(const Json::Value& config, const std::string& name, const std::st
                          : 1000 * (long)interval))),
       default_format_(format_) {
   label_.setOpticalAlign(config_["optical-align"].asBool());
+  if (name == "custom-clock" && config_["optical-align"].asBool())
+    label_.setFixedReadout();
   if (config_["optical-center"].isString() && config_["optical-center"].asString() == "bounds") {
     g_object_set_data(G_OBJECT(label_.gobj()), "waybar-optical-center-bounds", GINT_TO_POINTER(1));
   }

@@ -5,16 +5,55 @@
 #include <cstdint>
 
 namespace waybar::util {
-InkLabel::Raster InkLabel::rasterize(const std::string& markup) const {
-  Raster r;
-  r.scale = std::max(1, rasterScale());
+PangoLayout* InkLabel::readoutLayout(const std::string& markup) const {
   auto* layout = pango_layout_copy(const_cast<PangoLayout*>(get_layout()->gobj()));
   if (!markup.empty()) pango_layout_set_markup(layout, markup.c_str(), -1);
   pango_layout_set_width(layout, -1);
   pango_layout_set_ellipsize(layout, PANGO_ELLIPSIZE_NONE);
+  if (fixed_) {
+    auto* existing = pango_layout_get_attributes(layout);
+    auto* attrs = existing ? pango_attr_list_copy(existing) : pango_attr_list_new();
+    pango_attr_list_change(attrs, pango_attr_font_features_new("tnum=1"));
+    pango_layout_set_attributes(layout, attrs);
+    pango_attr_list_unref(attrs);
+  }
+  return layout;
+}
+
+int InkLabel::fixedWidth() const {
+  int width = 0;
+  const auto measure = [&](const std::string& sample) {
+    auto* layout = readoutLayout(sample);
+    int logical_width;
+    pango_layout_get_pixel_size(layout, &logical_width, nullptr);
+    width = std::max(width, logical_width);
+    g_object_unref(layout);
+  };
+  if (samples_.empty()) measure({});
+  else for (const auto& sample : samples_) measure(sample);
+  return width;
+}
+
+InkLabel::Raster InkLabel::rasterize(const std::string& markup, bool reference_digits) const {
+  Raster r;
+  r.scale = std::max(1, rasterScale());
+  auto* layout = readoutLayout(markup);
+  std::string text = pango_layout_get_text(layout);
+  if (reference_digits) {
+    for (auto& c : text) if (c >= '0' && c <= '9') c = '8';
+    pango_layout_set_text(layout, text.c_str(), -1);
+  }
   PangoRectangle ink;
   pango_layout_get_pixel_extents(layout, &ink, nullptr);
   const int guard = 4;
+  auto split = separator_.empty() ? text.find(' ') : text.find(separator_);
+  if (split == std::string::npos && separator_.empty()) split = text.find(':');
+  if (split != std::string::npos) {
+    PangoRectangle pos;
+    pango_layout_index_to_pos(layout, split, &pos);
+    const int offset = text[split] == ':' ? pos.width : pos.width / 2;
+    r.split = (guard - ink.x + double(pos.x + offset) / PANGO_SCALE) * r.scale;
+  }
   r.baseline = (guard - ink.y + double(pango_layout_get_baseline(layout))/PANGO_SCALE) * r.scale;
   int w = std::max(1, (ink.width + 2 * guard) * r.scale);
   int h = std::max(1, (ink.height + 2 * guard) * r.scale);
@@ -49,7 +88,7 @@ void InkLabel::get_preferred_width_vfunc(int& minimum, int& natural) const {
   auto style = get_style_context();
   auto padding = style->get_padding(style->get_state());
   auto border = style->get_border(style->get_state());
-  minimum = natural = static_cast<int>(std::ceil(double(r.width()) / r.scale)) +
+  minimum = natural = (fixed_ ? fixedWidth() : static_cast<int>(std::ceil(double(r.width()) / r.scale))) +
       padding.get_left() + padding.get_right() + border.get_left() + border.get_right();
 }
 
@@ -64,24 +103,40 @@ bool InkLabel::on_draw(const Cairo::RefPtr<Cairo::Context>& cr) {
   const auto padding = style->get_padding(style->get_state());
   const auto border = style->get_border(style->get_state());
   const double content = w - padding.get_left() - padding.get_right() - border.get_left() - border.get_right();
-  const double stretch = fitAllocationWidth() ? content * r.scale / r.width() : 1.0;
+  const double stretch = !fixed_ && fitAllocationWidth() ? content * r.scale / r.width() : 1.0;
   const double x = padding.get_left() + border.get_left();
   double center = g_object_get_data(G_OBJECT(gobj()), "waybar-optical-center-bounds")
                       ? (r.top + r.bottom + 1) / 2.0
                       : r.center_y;
   const auto reference_markup = verticalReferenceMarkup();
-  if (!reference_markup.empty()) {
+  if (!reference_markup.empty() || fixed_) {
     // Center the reference once in font coordinates, then keep its baseline for
     // every reading. The digit mix must never move the line up or down.
-    const auto reference = rasterize(reference_markup);
+    const auto reference = rasterize(reference_markup, reference_markup.empty());
     center = reference.center_y - reference.baseline + r.baseline;
   }
   double y = std::round(h * r.scale / 2.0 - center) / r.scale;
   cr->save();
   cr->translate(x, y);
   cr->scale(stretch / r.scale, 1.0 / r.scale);
-  cr->set_source(r.surface, -r.left, 0);
-  cr->paint();
+  const double extra = content * r.scale - r.width();
+  if (fixed_ && r.split >= r.left && r.split <= r.right && extra >= 0) {
+    // Move the two halves apart without stretching a single glyph. Whitespace
+    // (or the space after the clock colon) holds the extra width, so neighboring
+    // icons retain their exact visible gaps at both ends of the readout.
+    const double split = std::round(r.split - r.left);
+    cr->save();
+    cr->rectangle(0, 0, split, r.surface->get_height()); cr->clip();
+    cr->set_source(r.surface, -r.left, 0); cr->paint();
+    cr->restore();
+    cr->save();
+    cr->rectangle(split + extra, 0, r.width() - split, r.surface->get_height()); cr->clip();
+    cr->set_source(r.surface, extra - r.left, 0); cr->paint();
+    cr->restore();
+  } else {
+    cr->set_source(r.surface, -r.left, 0);
+    cr->paint();
+  }
   cr->restore();
   return true;
 }

@@ -4,6 +4,7 @@
 #include <cstdlib>
 #include <cstdint>
 #include <vector>
+#include <algorithm>
 
 // Compare each painted column with Pango's original raster. Any horizontal
 // scaling changes this signature, even when the visible bounds still match.
@@ -18,6 +19,11 @@ static std::vector<uint64_t> columns(const Cairo::RefPtr<Cairo::ImageSurface>& s
     if(alpha>8){first=std::min(first,x);last=std::max(last,x);}
   }
   return last<first ? std::vector<uint64_t>{} : std::vector<uint64_t>(sums.begin()+first,sums.begin()+last+1);
+}
+
+static std::vector<uint64_t> paintedColumns(std::vector<uint64_t> values) {
+  values.erase(std::remove(values.begin(), values.end(), 0), values.end());
+  return values;
 }
 
 static std::vector<uint64_t> originalColumns(Gtk::Label& label,int scale) {
@@ -45,11 +51,12 @@ int main(int argc,char** argv) {
   waybar::util::InkLabel arrow;arrow.setOpticalAlign(true);arrow.set_text("↑");
   Readout value,percentage;
   value.setReference("88.8 KB/s");percentage.setReference("88%");
+  value.setFixedReadout({"88.8 KB/s", "88.8 MB/s", "88.8 GB/s", "88.8 TB/s"}, " ");
   row.pack_start(arrow,false,false);row.pack_start(value,false,false);row.pack_start(percentage,false,false);
   value.set_text("1.00 KB/s");percentage.set_text("02%");
   win.add(row);win.show_all();
   while(Gtk::Main::events_pending())Gtk::Main::iteration(false);
-  int index=0,unit_top=-1,unit_bottom=-1;bool passed=true;
+  int index=0,unit_top=-1,unit_bottom=-1,fixed_width=-1;bool passed=true;
   int scale=std::atoi(std::getenv("GDK_SCALE") ? std::getenv("GDK_SCALE") : "1");
   const char* percentages[]={"00%","01%","09%","10%","11%","50%","88%","99%","99%","02%"};
   for(const auto* text:{"0.01 KB/s","0.02 KB/s","0.10 KB/s","0.99 KB/s","1.00 KB/s","99.9 KB/s","0.10 MB/s","8.88 GB/s","99.9 TB/s","-.-- KB/s"}) {
@@ -58,6 +65,8 @@ int main(int argc,char** argv) {
     while(Gtk::Main::events_pending())Gtk::Main::iteration(false);
     int minimum,natural;row.get_preferred_width(minimum,natural);
     GtkAllocation allocation{0,0,natural,32};gtk_widget_size_allocate(GTK_WIDGET(row.gobj()),&allocation);
+    if(fixed_width<0)fixed_width=value.get_allocated_width();
+    passed &= value.get_allocated_width()==fixed_width;
     int biggest_gap=0;
     for(auto* label:{&value,&percentage}) {
       int w=label->get_allocated_width()*scale,h=label->get_allocated_height()*scale;
@@ -72,8 +81,10 @@ int main(int argc,char** argv) {
         else if(first<w)++blank;
       }
       passed &= first==0 && last>=w-scale;
+      if(label==&value)passed &= last==w-1;
+      std::cout<<" edges="<<first<<":"<<last<<"/"<<w<<"; ";
       auto original=originalColumns(*label,scale);
-      bool unscaled=columns(surface)==original;
+      bool unscaled=paintedColumns(columns(surface))==paintedColumns(original);
       // A wider allocation must also leave glyphs at their natural width.
       auto allocation=label->get_allocation();
       auto wider=allocation;wider.set_width(allocation.get_width()+11);
@@ -81,7 +92,7 @@ int main(int argc,char** argv) {
       auto extra=Cairo::ImageSurface::create(Cairo::FORMAT_ARGB32,w+11*scale,h);
       auto extra_cr=Cairo::Context::create(extra);extra_cr->scale(scale,scale);
       gtk_widget_draw(GTK_WIDGET(label->gobj()),extra_cr->cobj());
-      unscaled &= columns(extra)==original;
+      unscaled &= paintedColumns(columns(extra))==paintedColumns(original);
       label->size_allocate(allocation);
       passed &= unscaled;
       std::cout<<" original glyph columns="<<(unscaled?"PASS":"FAIL")<<"; ";
@@ -97,11 +108,41 @@ int main(int argc,char** argv) {
         passed &= top==unit_top && bottom==unit_bottom;
         std::cout<<" unit vertical bounds="<<top<<":"<<bottom<<"; ";
       }
-      passed &= max_blank<=6*scale;
+      // The offline placeholder is narrower than digits; its spare width stays
+      // inside the readout rather than changing either neighboring icon gap.
+      passed &= max_blank<=(label==&value ? 18 : 6)*scale;
       biggest_gap=std::max(biggest_gap,max_blank);
     }
     passed &= value.get_allocation().get_x()-(arrow.get_allocation().get_x()+arrow.get_allocated_width())==3;
     std::cout<<text<<": natural total width="<<natural<<"; largest internal blank="<<biggest_gap<<" device px\n";
   }
+  // Both a plain time and date/time retain their width and external ink gaps.
+  Readout clock;
+  clock.setFixedReadout();
+  row.pack_start(clock,false,false);clock.show();
+  for(const auto& times:std::vector<std::vector<std::string>>{
+      {"01:11","08:08","12:59","23:00"},
+      {"2026-12-11 01:11","2026-12-11 08:08","2026-12-11 12:59","2026-12-31 23:00"},
+      {"星期五 01:11:11","星期五 08:08:08","星期五 12:59:59","星期五 23:00:00"}}) {
+    int clock_width=-1;
+    for(const auto& time:times) {
+      clock.set_markup("<span font_features='tnum=1'>"+time+"</span>");
+      while(Gtk::Main::events_pending())Gtk::Main::iteration(false);
+      int minimum,natural;clock.get_preferred_width(minimum,natural);
+      if(clock_width<0)clock_width=natural;
+      passed &= natural==clock_width;
+      Gtk::Allocation allocation;allocation.set_width(natural);allocation.set_height(32);
+      clock.size_allocate(allocation);
+      auto surface=Cairo::ImageSurface::create(Cairo::FORMAT_ARGB32,natural*scale,32*scale);
+      auto cr=Cairo::Context::create(surface);cr->scale(scale,scale);
+      gtk_widget_draw(GTK_WIDGET(clock.gobj()),cr->cobj());
+      auto rendered=columns(surface);
+      const bool edges=rendered.size()==static_cast<size_t>(natural*scale);
+      const bool glyphs=paintedColumns(rendered)==paintedColumns(originalColumns(clock,scale));
+      passed &= edges && glyphs;
+      std::cout<<time<<": fixed clock width="<<natural<<" edges="<<edges<<" glyphs="<<glyphs<<"\n";
+    }
+  }
+  std::cout<<(passed?"PASS":"FAIL")<<": fixed widths, painted edges, natural glyphs, stable baselines\n";
   return passed?0:1;
 }

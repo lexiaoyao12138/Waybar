@@ -95,6 +95,8 @@ Lexiaoyao::Lexiaoyao(const std::string& metric,const std::string& id,const Json:
   value_.setReference(metric.starts_with("net-") ? "88.8 KB/s" : "88%");
   if (metric.starts_with("net-"))
     value_.setFixedReadout({"88.8 KB/s", "88.8 MB/s", "88.8 GB/s", "88.8 TB/s"}, " ");
+  else
+    value_.setFixedReadout({"88%", "N/A"}, "%");
   icon_.get_style_context()->add_class("metrics-icon");
   value_.get_style_context()->add_class("metrics-value");
   std::string family = metric.starts_with("net-") ? "FontAwesome" : "JetBrainsMono Nerd Font Propo";

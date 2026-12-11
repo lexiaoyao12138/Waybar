@@ -26,6 +26,11 @@ int InkLabel::fixedWidth() const {
     auto* layout = readoutLayout(sample);
     int logical_width;
     pango_layout_get_pixel_size(layout, &logical_width, nullptr);
+    // A suffix can paint beyond its advance (e.g. SF Pro's percent sign at 1x).
+    // Reserve that ink as well so fixing the allocation never clips the glyph.
+    PangoRectangle ink;
+    pango_layout_get_pixel_extents(layout, &ink, nullptr);
+    logical_width = std::max(logical_width, ink.width);
     width = std::max(width, logical_width);
     g_object_unref(layout);
   };
@@ -51,7 +56,8 @@ InkLabel::Raster InkLabel::rasterize(const std::string& markup, bool reference_d
   if (split != std::string::npos) {
     PangoRectangle pos;
     pango_layout_index_to_pos(layout, split, &pos);
-    const int offset = text[split] == ':' ? pos.width : pos.width / 2;
+    // Percent readouts put spare width before the suffix, never through its ink.
+    const int offset = text[split] == '%' ? 0 : text[split] == ':' ? pos.width : pos.width / 2;
     r.split = (guard - ink.x + double(pos.x + offset) / PANGO_SCALE) * r.scale;
   }
   r.baseline = (guard - ink.y + double(pango_layout_get_baseline(layout))/PANGO_SCALE) * r.scale;

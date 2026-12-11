@@ -52,11 +52,12 @@ int main(int argc,char** argv) {
   Readout value,percentage;
   value.setReference("88.8 KB/s");percentage.setReference("88%");
   value.setFixedReadout({"88.8 KB/s", "88.8 MB/s", "88.8 GB/s", "88.8 TB/s"}, " ");
+  percentage.setFixedReadout({"88%", "N/A"}, "%");
   row.pack_start(arrow,false,false);row.pack_start(value,false,false);row.pack_start(percentage,false,false);
   value.set_text("1.00 KB/s");percentage.set_text("02%");
   win.add(row);win.show_all();
   while(Gtk::Main::events_pending())Gtk::Main::iteration(false);
-  int index=0,unit_top=-1,unit_bottom=-1,fixed_width=-1;bool passed=true;
+  int index=0,unit_top=-1,unit_bottom=-1,fixed_width=-1,percentage_width=-1;bool passed=true;
   int scale=std::atoi(std::getenv("GDK_SCALE") ? std::getenv("GDK_SCALE") : "1");
   const char* percentages[]={"00%","01%","09%","10%","11%","50%","88%","99%","99%","02%"};
   for(const auto* text:{"0.01 KB/s","0.02 KB/s","0.10 KB/s","0.99 KB/s","1.00 KB/s","99.9 KB/s","0.10 MB/s","8.88 GB/s","99.9 TB/s","-.-- KB/s"}) {
@@ -67,6 +68,8 @@ int main(int argc,char** argv) {
     GtkAllocation allocation{0,0,natural,32};gtk_widget_size_allocate(GTK_WIDGET(row.gobj()),&allocation);
     if(fixed_width<0)fixed_width=value.get_allocated_width();
     passed &= value.get_allocated_width()==fixed_width;
+    if(percentage_width<0)percentage_width=percentage.get_allocated_width();
+    passed &= percentage.get_allocated_width()==percentage_width;
     int biggest_gap=0;
     for(auto* label:{&value,&percentage}) {
       int w=label->get_allocated_width()*scale,h=label->get_allocated_height()*scale;
@@ -110,11 +113,18 @@ int main(int argc,char** argv) {
       }
       // The offline placeholder is narrower than digits; its spare width stays
       // inside the readout rather than changing either neighboring icon gap.
-      passed &= max_blank<=(label==&value ? 18 : 6)*scale;
+      passed &= max_blank<=(label==&value ? 18 : 8)*scale;
       biggest_gap=std::max(biggest_gap,max_blank);
     }
     passed &= value.get_allocation().get_x()-(arrow.get_allocation().get_x()+arrow.get_allocated_width())==3;
     std::cout<<text<<": natural total width="<<natural<<"; largest internal blank="<<biggest_gap<<" device px\n";
+  }
+  // Every percentage and the unavailable state retain the same layout width.
+  for(int number=0;number<=100;++number) {
+    std::string text=number==100 ? "N/A" : (number<10 ? "0" : "")+std::to_string(number)+"%";
+    percentage.set_text(text);
+    int minimum,natural;percentage.get_preferred_width(minimum,natural);
+    passed &= minimum==percentage_width && natural==percentage_width;
   }
   // Both a plain time and date/time retain their width and external ink gaps.
   Readout clock;

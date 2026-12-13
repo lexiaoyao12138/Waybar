@@ -85,6 +85,8 @@ menuitem:hover { background: rgba(255,255,255,0.10); }
 #lexiaoyao-cpu, #lexiaoyao-memory, #lexiaoyao-disk,
 #lexiaoyao-net-up, #lexiaoyao-net-down { color: #e1e3ea; font-size: 14px; }
 .metrics-icon { font-family: "JetBrainsMono Nerd Font Propo"; font-size: 14px; font-weight: normal; }
+#lexiaoyao-memory .metrics-icon { font-size: 15px; }
+#lexiaoyao-disk .metrics-icon { font-size: 13px; }
 .metrics-value { font-family: "SF Pro Display"; font-size: 14px; font-weight: 600; font-feature-settings: "tnum"; }
 /* No baseline compensation on containers: each ink label centers its own drawing. */
 

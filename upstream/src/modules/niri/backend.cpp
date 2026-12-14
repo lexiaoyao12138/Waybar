@@ -29,7 +29,14 @@ IPC::IPC() {
   startIPC(connectToSocket());
 }
 
-IPC::~IPC() { running_ = false; }
+IPC::~IPC() {
+  {
+    std::lock_guard lock(waitMutex_);
+    cancel_->cancel();
+  }
+  wake_.notify_one();
+  reader_.join();
+}
 
 int IPC::connectToSocket() {
   const char* socket_path = getenv("NIRI_SOCKET");
@@ -61,71 +68,46 @@ int IPC::connectToSocket() {
 }
 
 void IPC::startIPC(int initial_socketfd) {
-  // will start IPC and relay events to parseIPC
-
-  std::thread([this, initial_socketfd]() {
-    spdlog::info("Niri IPC starting");
-
-    bool have_initial_fd = true;
-
-    // Reconnect loop: if the event stream drops *after* the initial connect
-    // above succeeded, we back off briefly and re-establish the socket
-    // instead of leaving the module frozen forever.
-    while (running_) {
-      int socketfd;
-      if (have_initial_fd) {
-        socketfd = initial_socketfd;
-        have_initial_fd = false;
-      } else {
-        try {
-          socketfd = connectToSocket();
-        } catch (std::exception& e) {
-          spdlog::error("Niri IPC: failed to connect: {}", e.what());
-          std::this_thread::sleep_for(std::chrono::seconds(2));
-          continue;
-        }
+  reader_ = std::thread([this, initial_socketfd] {
+    int fd = initial_socketfd;
+    while (true) {
+      try {
+        readEvents(fd == -1 ? connectToSocket() : std::exchange(fd, -1));
+      } catch (const Glib::Error& error) {
+        if (cancel_->is_cancelled()) return;
+        spdlog::warn("Niri IPC: {}", error.what().raw());
+      } catch (const std::exception& error) {
+        spdlog::warn("Niri IPC: {}", error.what());
       }
-
-      auto unix_istream = Gio::UnixInputStream::create(socketfd, true);
-      auto unix_ostream = Gio::UnixOutputStream::create(socketfd, false);
-      auto istream = Gio::DataInputStream::create(unix_istream);
-      auto ostream = Gio::DataOutputStream::create(unix_ostream);
-
-      if (!ostream->put_string("\"EventStream\"\n") || !ostream->flush()) {
-        spdlog::error("Niri IPC: failed to start event stream");
-        std::this_thread::sleep_for(std::chrono::seconds(2));
-        continue;
+      if (cancel_->is_cancelled()) return;
+      {
+        auto lock = lockData();
+        recording_ = {};
       }
-
-      std::string line;
-      if (!istream->read_line(line) || line != R"({"Ok":"Handled"})") {
-        spdlog::error("Niri IPC: failed to start event stream");
-        std::this_thread::sleep_for(std::chrono::seconds(2));
-        continue;
-      }
-
-      // Drain events as fast as they arrive; throttling here back-pressures the
-      // socket, fills niri's send buffer and makes niri drop the stream.
-      while (running_ && istream->read_line(line)) {
-        spdlog::debug("Niri IPC: received {}", line);
-
-        try {
-          parseIPC(line);
-        } catch (std::exception& e) {
-          spdlog::warn("Failed to parse IPC message: {}, reason: {}", line, e.what());
-        } catch (...) {
-          throw;
-        }
-      }
-
-      if (!running_) break;
-
-      spdlog::warn("Niri IPC: event stream closed, reconnecting");
-      std::this_thread::sleep_for(std::chrono::seconds(2));
+      notify("RecordingChanged", {});
+      std::unique_lock lock(waitMutex_);
+      if (wake_.wait_for(lock, std::chrono::seconds(2), [this] { return cancel_->is_cancelled(); }))
+        return;
     }
+  });
+}
 
-    spdlog::info("Niri IPC stopping");
-  }).detach();
+void IPC::readEvents(int socketfd) {
+  auto input = Gio::DataInputStream::create(Gio::UnixInputStream::create(socketfd, true));
+  auto output = Gio::DataOutputStream::create(Gio::UnixOutputStream::create(socketfd, false));
+  std::string line;
+  if (!output->put_string("\"EventStream\"\n") || !output->flush() ||
+      !input->read_line(line, cancel_) || line != R"({"Ok":"Handled"})") {
+    throw std::runtime_error("failed to start event stream");
+  }
+  while (!cancel_->is_cancelled() && input->read_line(line, cancel_)) {
+    spdlog::debug("Niri IPC: received {}", line);
+    try {
+      parseIPC(line);
+    } catch (const std::exception& error) {
+      spdlog::warn("Failed to parse IPC message: {}, reason: {}", line, error.what());
+    }
+  }
 }
 
 void IPC::parseIPC(const std::string& line) {
@@ -136,7 +118,15 @@ void IPC::parseIPC(const std::string& line) {
   {
     auto lock = lockData();
 
-    if (const auto& payload = ev["WorkspacesChanged"]) {
+    if (const auto& payload = ev["RecordingChanged"]) {
+      const auto status = payload["status"].asString();
+      using Status = RecordingState::Status;
+      recording_.status = Status::Idle;
+      if (status == "Recording") recording_.status = Status::Recording;
+      if (status == "Stopping") recording_.status = Status::Stopping;
+      recording_.started = std::chrono::steady_clock::now() -
+                           std::chrono::milliseconds(payload["elapsed_ms"].asUInt64());
+    } else if (const auto& payload = ev["WorkspacesChanged"]) {
       workspaces_.clear();
       const auto& values = payload["workspaces"];
       std::copy(values.begin(), values.end(), std::back_inserter(workspaces_));
@@ -247,10 +237,13 @@ void IPC::parseIPC(const std::string& line) {
     }
   }
 
-  std::unique_lock lock(callbackMutex_);
+  notify(members[0], ev);
+}
 
+void IPC::notify(const std::string& name, const Json::Value& ev) {
+  std::unique_lock lock(callbackMutex_);
   for (auto& [eventname, handler] : callbacks_) {
-    if (eventname == members[0]) {
+    if (eventname == name) {
       handler->onEvent(ev);
     }
   }

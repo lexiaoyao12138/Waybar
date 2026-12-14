@@ -20,6 +20,8 @@ extern "C" {
 
 namespace waybar::modules::mpris {
 
+class Spectrum;
+
 class Mpris : public ALabel {
  public:
   Mpris(const std::string&, const Json::Value&);
@@ -32,6 +34,7 @@ class Mpris : public ALabel {
     std::string name;
     PlayerctlPlaybackStatus status;
     std::string status_string;
+    bool music = false;
 
     std::optional<std::string> artist;
     std::optional<std::string> album;
@@ -104,6 +107,12 @@ class Mpris : public ALabel {
   auto getLengthStr(const PlayerInfo&, bool) -> std::string;
   auto getPositionStr(const PlayerInfo&, bool) -> std::string;
   auto getDynamicStr(const PlayerInfo&, bool, bool) -> std::string;
+
+#ifdef HAVE_MPRIS_SPECTRUM
+  Spectrum* spectrum_ = nullptr;  // owned by the module box
+#endif
+  class Title;
+  Title* title_ = nullptr;  // owned by the module box
 
   // config
   std::string format_playing_;

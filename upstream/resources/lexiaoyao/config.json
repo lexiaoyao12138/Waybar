@@ -9,10 +9,13 @@
     "niri/workspaces",
     "niri/window"
   ],
+  "center-anchor": "custom/clock",
   "modules-center": [
-    "custom/clock"
+    "custom/clock",
+    "mpris"
   ],
   "modules-right": [
+    "niri/recording",
     "tray",
     "bluetooth",
     "lexiaoyao/net-down",
@@ -32,6 +35,22 @@
     "tooltip-format": "Applications\n\nSuper + Space",
     "tooltip": false,
     "optical-align": true
+  },
+  "mpris": {
+    "format": "{status_icon}",
+    "format-stopped": "",
+    "title-width": 160,
+    "spectrum-width": 0,
+    "spectrum-music-only": true,
+    "status-icons": {
+      "playing": "",
+      "paused": ""
+    },
+    "dynamic-order": ["title", "artist"],
+    "dynamic-separator": " · ",
+    "tooltip-format": "{dynamic}\n<small>左键 播放/暂停　中键 上一首　右键 下一首</small>",
+    "optical-align": true,
+    "optical-center": "bounds"
   },
   "custom/clock": {
     "exec": "$HOME/.local/bin/omarchy-waybar watch clock",

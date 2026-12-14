@@ -21,8 +21,8 @@ IDS = ['Cachy-Update', 'Fcitx']
 
 def reorder(config):
     config = deepcopy(config)
-    config['modules-right'] = [
-        module for module in config['modules-right'] if module not in FIXED
+    config['modules-right'] = ['niri/recording'] + [
+        module for module in config['modules-right'] if module not in FIXED and module != 'niri/recording'
     ] + FIXED
     tray = config.setdefault('tray', {})
     system_tray = deepcopy(tray)

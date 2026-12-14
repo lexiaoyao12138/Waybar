@@ -16,6 +16,7 @@ inline void snapshotLayout(Gtk::Widget& window, const std::filesystem::path& pat
   surface->write_to_png(path.string()+".png");
   Json::Value report;
   report["scale"] = scale;
+  report["width"] = window.get_allocated_width();
   auto bounds = [&](GtkWidget* widget) {
     Json::Value value;
     int x=0,y=0;
@@ -33,6 +34,9 @@ inline void snapshotLayout(Gtk::Widget& window, const std::filesystem::path& pat
     for(auto* node=children;node;node=node->next) {
       auto* child=GTK_WIDGET(node->data);
       if (!gtk_widget_get_visible(child)) continue;
+      const std::string name = gtk_widget_get_name(child);
+      if (name == "custom-clock" || name == "custom-weather" || name == "custom-weather-temperature" ||
+          name == "mpris" || name == "mpris-title") report["center"][name] = bounds(child);
       if(right) report["right"].append(bounds(child));
       if(workspaces && GTK_IS_BUTTON(child)) report["workspaces"].append(bounds(child));
       walk(child);

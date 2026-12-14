@@ -55,6 +55,28 @@ The *mpris* module displays currently playing media via libplayerctl.
 	typeof: integer ++
 	Maximum length of the Album tag (Wide/Fullwidth Unicode characters count as two). Set to zero to hide the album in `{dynamic}` tag.
 
+*title-width*: ++
+	typeof: integer ++
+	default: 0 ++
+	Positive values add a fixed-width title in logical pixels to the right of
+	the formatted label. Only overflowing titles scroll. Use a format such as
+	`{status_icon}` to avoid showing the title twice.
+
+*spectrum-width*: ++
+	typeof: integer ++
+	default: 0 ++
+	Positive values add a 16-band spectrum to the right of the title, with
+	the specified width in logical pixels. While playing, it analyzes the mix
+	from the default PulseAudio output monitor. Pausing releases the stream
+	and keeps the same width. Requires the mpris-spectrum build feature.
+
+*spectrum-music-only*: ++
+	typeof: bool ++
+	default: false ++
+	Only display the spectrum for music. When explicit media types are absent,
+	use the URL, local audio extension or player name to infer music. Unknown
+	sources retain their controls and title without opening the audio monitor.
+
 *title-len*: ++
 	typeof: integer ++
 	Maximum length of the Title tag (Wide/Fullwidth Unicode characters count as two). Set to zero to hide the title in `{dynamic}` tag.

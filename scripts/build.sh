@@ -9,5 +9,5 @@ if [[ -d .deps/usr ]]; then
 fi
 MESON_ARGS=()
 [[ ! -f build/build.ninja ]] || MESON_ARGS+=(--reconfigure)
-meson setup build upstream "${MESON_ARGS[@]}" -Dman-pages=disabled -Dtests=disabled -Dcava=disabled -Dgps=disabled -Dniri=true
+meson setup build upstream "${MESON_ARGS[@]}" -Dman-pages=disabled -Dtests=disabled -Dcava=disabled -Dgps=disabled -Dniri=true -Dmpris=enabled -Dmpris-spectrum=enabled
 ninja -C build -j"${BUILD_JOBS:-4}"

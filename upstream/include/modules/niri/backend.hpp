@@ -1,9 +1,13 @@
 #pragma once
 
-#include <atomic>
+#include <giomm/cancellable.h>
+
+#include <chrono>
+#include <condition_variable>
 #include <list>
 #include <mutex>
 #include <string>
+#include <thread>
 #include <utility>
 
 #include "util/json.hpp"
@@ -14,6 +18,12 @@ class EventHandler {
  public:
   virtual void onEvent(const Json::Value& ev) = 0;
   virtual ~EventHandler() = default;
+};
+
+struct RecordingState {
+  enum class Status { Idle, Recording, Stopping };
+  Status status = Status::Idle;
+  std::chrono::steady_clock::time_point started{};
 };
 
 class IPC {
@@ -28,6 +38,7 @@ class IPC {
 
   // The data members are only safe to access while dataMutex_ is locked.
   std::lock_guard<std::mutex> lockData() { return std::lock_guard(dataMutex_); }
+  const RecordingState& recording() const { return recording_; }
   const std::vector<Json::Value>& workspaces() const { return workspaces_; }
   const std::vector<Json::Value>& windows() const { return windows_; }
   const std::vector<std::string>& keyboardLayoutNames() const { return keyboardLayoutNames_; }
@@ -35,10 +46,13 @@ class IPC {
 
  private:
   void startIPC(int initial_socketfd);
+  void readEvents(int socketfd);
+  void notify(const std::string& name, const Json::Value& event);
   static int connectToSocket();
   void parseIPC(const std::string&);
 
   std::mutex dataMutex_;
+  RecordingState recording_;
   std::vector<Json::Value> workspaces_;
   std::vector<Json::Value> windows_;
   std::vector<std::string> keyboardLayoutNames_;
@@ -48,7 +62,10 @@ class IPC {
   std::mutex callbackMutex_;
   std::list<std::pair<std::string, EventHandler*>> callbacks_;
 
-  std::atomic<bool> running_{true};
+  Glib::RefPtr<Gio::Cancellable> cancel_ = Gio::Cancellable::create();
+  std::condition_variable wake_;
+  std::mutex waitMutex_;
+  std::thread reader_;
 };
 
 inline std::unique_ptr<IPC> gIPC;

@@ -100,3 +100,17 @@ menuitem:hover { background: rgba(255,255,255,0.10); }
 }
 .metrics-icon, .metrics-value { color: inherit; }
 #tray widget, #tray image { padding: 0; margin: 0; min-width: 0; }
+
+#mpris {
+  margin: 0; padding: 0; min-width: 0;
+  font-family: "FontAwesome", "JetBrainsMono Nerd Font Propo";
+  font-size: 16px; font-weight: normal;
+}
+#mpris.paused { color: #9195a1; }
+#mpris:hover { color: #ffffff; }
+#mpris-title {
+  font-family: "SF Pro Display", "Noto Sans CJK SC";
+  font-size: 15px; font-weight: 600;
+}
+#mpris-spectrum { color: #e1e3ea; }
+#mpris-spectrum.paused { color: #9195a1; }

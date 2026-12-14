@@ -1,0 +1,102 @@
+/* SF Pro optical-density refinement; all existing actions preserved. */
+* {
+    font-family: "SF Pro Display", "Noto Sans CJK SC", "FontAwesome", "JetBrainsMono Nerd Font";
+    font-size: 15px;
+    font-weight: 600;
+    min-height: 0;
+    border: none;
+    border-radius: 0;
+    text-shadow: none;
+    box-shadow: none;
+    color: #f1f2f6;
+}
+window#waybar {
+    background: rgba(27, 29, 36, 0.84);
+    border-bottom: 1px solid rgba(255,255,255,0.14);
+    box-shadow: inset 0 1px rgba(255,255,255,0.025);
+}
+window#waybar.empty { background: rgba(27, 29, 36, 0.84); }
+window#waybar > box { background: transparent; }
+.modules-left { margin-left: 12px; }
+.modules-right { margin-right: 12px; }
+#workspaces { margin: 0 6px; }
+#workspaces button {
+    padding: 0 8px;
+    min-width: 14px;
+    margin: 4px 1px;
+    border-radius: 5px;
+    background: transparent;
+    color: rgba(241,242,246,0.55);
+}
+#workspaces button.active, #workspaces button.focused {
+    background: rgba(255,255,255,0.14);
+    color: #ffffff;
+    box-shadow: inset 0 -1px rgba(255,255,255,0.10);
+}
+#workspaces button:hover { background: rgba(255,255,255,0.10); }
+#custom-omarchy, #window, #custom-clock, #tray, #bluetooth, #custom-network,
+#custom-audio, #custom-expand-icon, #custom-power,
+#custom-hw-cpu, #custom-hw-memory, #custom-hw-disk {
+    background: transparent;
+    padding: 0 7px;
+    margin: 3px 1px;
+    border-radius: 5px;
+}
+#custom-omarchy { padding-left: 3px; padding-right: 9px; }
+#window { padding: 0 8px; }
+#custom-clock { font-weight: 600; padding: 0 12px; }
+#custom-hw-cpu, #custom-hw-memory, #custom-hw-disk {
+    font-size: 14px;
+    color: #e1e3ea;
+}
+#custom-expand-icon, #custom-network, #bluetooth, #custom-audio, #custom-power {
+    font-family: "FontAwesome", "JetBrainsMono Nerd Font Propo", "SF Pro Display";
+    font-weight: normal;
+    font-size: 15px;
+}
+#custom-clock:hover, #custom-omarchy:hover, #custom-audio:hover, #custom-network:hover,
+#bluetooth:hover, #custom-power:hover, #custom-expand-icon:hover,
+#custom-hw-cpu:hover, #custom-hw-memory:hover, #custom-hw-disk:hover {
+    background: rgba(255,255,255,0.10);
+}
+#custom-hw-cpu.warning, #custom-hw-memory.warning, #custom-hw-disk.warning { color: #f0c483; }
+#custom-hw-cpu.critical, #custom-hw-memory.critical, #custom-hw-disk.critical { color: #ff8585; }
+#custom-hw-cpu.unavailable, #custom-hw-memory.unavailable, #custom-hw-disk.unavailable { color: #858996; }
+#custom-network.disconnected, #custom-audio.muted, #bluetooth.off, #bluetooth.disabled { color: #9195a1; }
+tooltip, menu {
+    background: #23252d;
+    color: #f1f2f6;
+    border: 1px solid rgba(255,255,255,0.14);
+    border-radius: 8px;
+}
+tooltip label { padding: 8px 10px; font-weight: 500; }
+menuitem { padding: 6px 10px; border-radius: 5px; }
+menuitem:hover { background: rgba(255,255,255,0.10); }
+
+/* Right strip: 3 px per side + 2 px bar spacing; tray uses the same 8 px gap. */
+#tray, #custom-expand-icon, #bluetooth, #custom-network, #custom-audio, #custom-power,
+#custom-hw-cpu, #custom-hw-memory, #custom-hw-disk, #custom-net-up, #custom-net-down {
+    padding: 0 3px;
+    margin: 3px 0;
+}
+#custom-expand-icon, #bluetooth, #custom-network, #custom-audio, #custom-power {
+    min-width: 14px;
+}
+/* These glyphs sit 1 px high on their font baseline; lower just these labels. */
+#custom-hw-cpu, #custom-hw-memory, #custom-hw-disk, #custom-power {
+    margin-top: 4px;
+    margin-bottom: 2px;
+}
+/* The number field is already fixed-width in the sampler. Don't pad the full label. */
+#custom-net-up, #custom-net-down {
+    background: transparent;
+    color: #e1e3ea;
+    font-size: 14px;
+    border-radius: 5px;
+}
+#custom-net-up:hover, #custom-net-down:hover {
+    background: rgba(255,255,255,0.10);
+}
+#custom-net-up.unavailable, #custom-net-down.unavailable {
+    color: #858996;
+}

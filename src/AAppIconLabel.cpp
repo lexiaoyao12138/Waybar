@@ -10,6 +10,7 @@
 #include <optional>
 
 #include "util/gtk_icon.hpp"
+#include "util/optical_pixbuf.hpp"
 
 namespace waybar {
 
@@ -153,6 +154,21 @@ void AAppIconLabel::updateAppIconName(const std::string& app_identifier,
 void AAppIconLabel::updateAppIcon() {
   if (update_app_icon_ || (!iconEnabled() && image_.get_visible())) {
     update_app_icon_ = false;
+    if (config_["optical-align"].asBool() && !app_icon_name_.empty()) {
+      try {
+        int scale = image_.get_scale_factor();
+        auto pixbuf = app_icon_name_.front() == '/'
+            ? Gdk::Pixbuf::create_from_file(app_icon_name_, app_icon_size_*scale, app_icon_size_*scale)
+            : DefaultGtkIconThemeWrapper::load_icon(app_icon_name_.c_str(), app_icon_size_*scale, Gtk::ICON_LOOKUP_FORCE_SIZE);
+        pixbuf = util::opticalPixbuf(pixbuf, scale);
+        image_.set(Gdk::Cairo::create_surface_from_pixbuf(pixbuf, scale, image_.get_window()));
+        image_.set_visible(true);
+      } catch (const Glib::Exception& e) {
+        image_.set_visible(false);
+        spdlog::warn("Failed to load optical app icon: {}", std::string(e.what()));
+      }
+      return;
+    }
     if (app_icon_name_.empty()) {
       image_.set_visible(false);
     } else if (app_icon_name_.front() == '/') {

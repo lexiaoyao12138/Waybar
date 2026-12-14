@@ -181,6 +181,8 @@ src_files = files(
     'src/AIconLabel.cpp',
     'src/AAppIconLabel.cpp',
     'src/modules/custom.cpp',
+    'src/modules/lexiaoyao.cpp',
+    'src/util/ink_label.cpp',
     'src/modules/custom_graph.cpp',
     'src/modules/disk.cpp',
     'src/modules/idle_inhibitor.cpp',
@@ -361,6 +363,7 @@ if get_option('niri')
     add_project_arguments('-DHAVE_NIRI', language: 'cpp')
     src_files += files(
         'src/modules/niri/backend.cpp',
+        'src/modules/niri/recording.cpp',
         'src/modules/niri/language.cpp',
         'src/modules/niri/window.cpp',
         'src/modules/niri/workspaces.cpp',
@@ -466,6 +469,20 @@ if pipewire.found()
     man_files += files('man/waybar-privacy.5.scd')
 endif
 
+spectrum_deps = []
+if playerctl.found() or get_option('niri')
+    spectrum = get_option('mpris-spectrum')
+    pulse_glib = dependency('libpulse-mainloop-glib', required: spectrum)
+    fftw = dependency('fftw3f', required: spectrum)
+    if pulse_glib.found() and fftw.found()
+        add_project_arguments('-DHAVE_MPRIS_SPECTRUM', language: 'cpp')
+        spectrum_deps = [pulse_glib, fftw]
+        src_files += files('src/util/output_spectrum.cpp')
+        if playerctl.found()
+            src_files += files('src/modules/mpris/spectrum.cpp')
+        endif
+    endif
+endif
 if playerctl.found()
     add_project_arguments('-DHAVE_MPRIS', language: 'cpp')
     src_files += files('src/modules/mpris/mpris.cpp')
@@ -639,6 +656,7 @@ subdir('protocol')
 
 app_resources = []
 subdir('resources/icons')
+subdir('resources/lexiaoyao')
 
 executable(
     'waybar',
@@ -662,6 +680,7 @@ executable(
         upower_glib,
         pipewire,
         playerctl,
+        spectrum_deps,
         libsystemd,
         libpulse,
         libjack,

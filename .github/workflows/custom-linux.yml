@@ -1,0 +1,50 @@
+name: Linux 二进制构建
+
+on:
+  push:
+    branches: [custom]
+  pull_request:
+    branches: [custom]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Linux / ${{ matrix.distro }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - distro: arch
+            image: archlinux:base-devel
+          - distro: debian13
+            image: debian:13
+    container:
+      image: ${{ matrix.image }}
+    steps:
+      - name: 准备容器
+        shell: bash
+        run: |
+          if command -v pacman >/dev/null; then
+            pacman -Syu --needed --noconfirm git
+          else
+            apt-get update
+            apt-get install -y --no-install-recommends ca-certificates git
+          fi
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: 安装构建和测试依赖
+        run: bash scripts/ci/dependencies.sh
+      - name: 构建、打包并验证二进制文件
+        run: bash scripts/ci/build-linux.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: waybar-lexiaoyao-linux-${{ matrix.distro }}
+          path: artifacts/linux/*
+          if-no-files-found: error
+          retention-days: 30

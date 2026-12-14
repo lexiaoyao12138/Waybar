@@ -19,7 +19,7 @@ test_src = files(
 
 waybar_test = executable(
     'waybar_test',
-    test_src,
+    [test_src, app_resources],
     dependencies: test_dep,
     include_directories: test_inc,
 )

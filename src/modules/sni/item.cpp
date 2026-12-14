@@ -23,6 +23,7 @@
 #include "modules/sni/host.hpp"
 #include "modules/sni/icon_manager.hpp"
 #include "util/css_class.hpp"
+#include "util/optical_pixbuf.hpp"
 #include "util/format.hpp"  // IWYU pragma: keep
 #include "util/gtk_icon.hpp"
 #include "util/tooltip.hpp"
@@ -73,6 +74,7 @@ Item::Item(const std::string& bn, const std::string& op, const Json::Value& conf
       on_updated_(on_updated),
       host_(host),
       orders_(orders) {
+  optical_align_ = config["optical-align"].asBool();
   if (config["icon-size"].isUInt()) {
     icon_size = config["icon-size"].asUInt();
   }
@@ -363,9 +365,11 @@ void Item::setCustomIcon(const std::string& id) {
 
   std::string custom_icon = IconManager::instance().getIconForApp(id);
   if (!custom_icon.empty()) {
-    if (std::filesystem::exists(custom_icon)) {
+    if (custom_icon.starts_with("resource://") || std::filesystem::exists(custom_icon)) {
       try {
-        Glib::RefPtr<Gdk::Pixbuf> custom_pixbuf = Gdk::Pixbuf::create_from_file(custom_icon);
+        Glib::RefPtr<Gdk::Pixbuf> custom_pixbuf = custom_icon.starts_with("resource://")
+            ? Gdk::Pixbuf::create_from_resource(custom_icon.substr(11))
+            : Gdk::Pixbuf::create_from_file(custom_icon);
         icon_name = "";  // icon_name has priority over pixmap
         icon_pixmap = custom_pixbuf;
         has_custom_icon_ = true;
@@ -529,6 +533,7 @@ void Item::updateImage() {
   }
 
   pixbuf = overlayPixbufs(pixbuf, getOverlayIconPixbuf());
+  if (optical_align_) pixbuf = util::opticalPixbuf(pixbuf, image.get_scale_factor());
 
   auto surface =
       Gdk::Cairo::create_surface_from_pixbuf(pixbuf, image.get_scale_factor(), image.get_window());
@@ -632,6 +637,9 @@ Glib::RefPtr<Gdk::Pixbuf> Item::loadIconFromNameOrFile(const std::string& name, 
   }
 
   try {
+    if (name.starts_with("resource://")) {
+      return Gdk::Pixbuf::create_from_resource(name.substr(11), -1, getScaledIconSize(), true);
+    }
     if (name.front() == '/') {
       if (auto pixbuf = loadIconFromFile(name, getScaledIconSize())) {
         return pixbuf;

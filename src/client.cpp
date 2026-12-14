@@ -4,6 +4,8 @@
 #include <spdlog/spdlog.h>
 
 #include <algorithm>
+#include <filesystem>
+#include "util/layout_snapshot.hpp"
 #include <iostream>
 #include <utility>
 
@@ -262,6 +264,11 @@ auto waybar::Client::setupCss(const std::string& css_file) -> void {
   }
 
   css_provider_ = Gtk::CssProvider::create();
+  if (css_file == "builtin:lexiaoyao") {
+    css_provider_->load_from_resource("/org/lexiaoyao/waybar/style.css");
+    Gtk::StyleContext::add_provider_for_screen(screen, css_provider_, GTK_STYLE_PROVIDER_PRIORITY_USER);
+    return;
+  }
   auto [modified_css, was_transformed] = transform_8bit_to_hex(css_file);
   if (was_transformed) {
     css_provider_->load_from_data(modified_css);
@@ -372,6 +379,8 @@ int waybar::Client::main(int argc, char* argv[]) {
     throw std::runtime_error("Bar need to run under Wayland");
   }
   wl_display = gdk_wayland_display_get_wl_display(gdk_display->gobj());
+  if (config_opt.empty()) config_opt = "builtin:lexiaoyao";
+  if (style_opt.empty() && config_opt == "builtin:lexiaoyao") style_opt = "builtin:lexiaoyao";
   config.load(config_opt);
   if (!portal) {
     try {
@@ -390,7 +399,7 @@ int waybar::Client::main(int argc, char* argv[]) {
   if (portal) {
     portal->signal_appearance_changed().connect([&](waybar::Appearance appearance) {
       auto css_file = getStyle(style_opt, appearance);
-      m_cssReloadHelper->changeCssFile(css_file);
+      if (css_file != "builtin:lexiaoyao") m_cssReloadHelper->changeCssFile(css_file);
       setupCss(css_file);
     });
   }
@@ -407,6 +416,16 @@ int waybar::Client::main(int argc, char* argv[]) {
     }
   }
 
+  // Optional self-render for layout verification: captures only our bar, never the desktop.
+  if (const char* directory = std::getenv("WAYBAR_SNAPSHOT_DIR")) {
+    const std::string target(directory);
+    Glib::signal_timeout().connect_once([this, target] {
+      for (size_t i = 0; i < bars.size(); ++i) {
+        auto& window = bars[i]->window;
+        util::snapshotLayout(window, std::filesystem::path(target) / ("bar-"+std::to_string(i)));
+      }
+    }, 4500);
+  }
   bindInterfaces();
   gtk_app->hold();
   gtk_app->run();

@@ -35,6 +35,7 @@ Workspaces::Workspaces(const std::string& id, const Bar& bar, const Json::Value&
     sort_by_coordinates_ = config_sort_by_coordinates.asBool();
   }
 
+  box_.set_spacing(std::max(0, config_["spacing"].asInt()));
   box_.set_name("workspaces");
   if (!id.empty()) {
     box_.get_style_context()->add_class(id);

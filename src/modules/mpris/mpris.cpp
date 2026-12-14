@@ -1,7 +1,12 @@
 #include "modules/mpris/mpris.hpp"
+#ifdef HAVE_MPRIS_SPECTRUM
+#include "modules/mpris/spectrum.hpp"
+#include "modules/mpris/music.hpp"
+#endif
 
 #include <fmt/core.h>
 
+#include <cmath>
 #include <optional>
 #include <sstream>
 #include <string>
@@ -22,6 +27,79 @@ extern "C" {
 namespace waybar::modules::mpris {
 
 const std::string DEFAULT_FORMAT = "{player} ({status}): {dynamic}";
+
+// Keep the control stationary. Only the title viewport scrolls, using the shaped
+// text width so CJK, combining characters and proportional fonts all fit correctly.
+class Mpris::Title : public Gtk::DrawingArea {
+ public:
+  explicit Title(int width) {
+    set_has_window(false);
+    set_name("mpris-title");
+    set_size_request(width, -1);
+  }
+
+  void setTitle(const std::string& text) {
+    if (text == text_) return;
+    text_ = text;
+    resetLayout();
+  }
+
+ private:
+  void resetLayout() {
+    if (tick_) remove_tick_callback(tick_);
+    tick_ = 0;
+    start_ = 0;
+    offset_ = 0;
+    layout_.reset();
+    queue_draw();
+  }
+
+  void on_style_updated() override {
+    Gtk::DrawingArea::on_style_updated();
+    resetLayout();
+  }
+
+  bool on_draw(const Cairo::RefPtr<Cairo::Context>& cr) override {
+    if (text_.empty()) return true;
+    if (!layout_) {
+      layout_ = create_pango_layout(text_);
+      layout_->set_single_paragraph_mode(true);
+      Pango::Rectangle logical;
+      layout_->get_pixel_extents(ink_, logical);
+    }
+    const int width = get_allocated_width();
+    const int stride = ink_.get_width() + 24;
+    if (ink_.get_width() > width && !tick_) {
+      tick_ = add_tick_callback([this, stride](const Glib::RefPtr<Gdk::FrameClock>& clock) {
+        const auto now = clock->get_frame_time();
+        if (!start_) start_ = now;
+        // Hold the beginning for a second on each pass, then move at 30 px/s.
+        const double phase = std::fmod((now - start_) * 0.000030, stride + 30.0);
+        const double next = std::max(0.0, phase - 30.0);
+        if (offset_ != next) {
+          offset_ = next;
+          queue_draw();
+        }
+        return true;
+      });
+    }
+    cr->rectangle(0, 0, width, get_allocated_height());
+    cr->clip();
+    const double x = -ink_.get_x() - offset_;
+    const int y = (get_allocated_height() - ink_.get_height()) / 2 - ink_.get_y();
+    auto style = get_style_context();
+    style->render_layout(cr, x, y, layout_);
+    if (tick_ && stride - offset_ < width) style->render_layout(cr, x + stride, y, layout_);
+    return true;
+  }
+
+  std::string text_;
+  Glib::RefPtr<Pango::Layout> layout_;
+  Pango::Rectangle ink_;
+  guint tick_ = 0;
+  gint64 start_ = 0;
+  double offset_ = 0;
+};
 
 Mpris::Mpris(const std::string& id, const Json::Value& config)
     : ALabel(config, "mpris", id, DEFAULT_FORMAT, 0, false, true),
@@ -125,6 +203,30 @@ Mpris::Mpris(const std::string& id, const Json::Value& config)
         ignored_players_.push_back(item.asString());
       }
     }
+  }
+
+  const int titleWidth = config["title-width"].isInt() ? config["title-width"].asInt() : 0;
+  int spectrumWidth = 0;
+#ifdef HAVE_MPRIS_SPECTRUM
+  if (config["spectrum-width"].isInt()) spectrumWidth = config["spectrum-width"].asInt();
+#endif
+  if (titleWidth > 0 || spectrumWidth > 0) {
+    auto* row = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, 8));
+    event_box_.remove();
+    row->pack_start(label_, false, false);
+    if (titleWidth > 0) {
+      title_ = Gtk::manage(new Title(titleWidth));
+      row->pack_start(*title_, false, false);
+    }
+#ifdef HAVE_MPRIS_SPECTRUM
+    if (spectrumWidth > 0) {
+      spectrum_ = Gtk::manage(new Spectrum(spectrumWidth));
+      spectrum_->set_no_show_all(true);
+      row->pack_start(*spectrum_, false, false);
+    }
+#endif
+    event_box_.add(*row);
+    row->show_all();
   }
 
   worker_ = std::make_shared<Worker>(dp, player_, ignored_players_, interval_);
@@ -727,6 +829,12 @@ auto Mpris::Worker::getPlayerInfo() -> std::optional<PlayerInfo> {
       .length = std::nullopt,
   };
   g_free(player_status);
+#ifdef HAVE_MPRIS_SPECTRUM
+  GVariant* metadata = nullptr;
+  g_object_get(last_active_player_, "metadata", &metadata, nullptr);
+  info.music = isMusic(info.name, metadata);
+  if (metadata) g_variant_unref(metadata);
+#endif
 
 if(auto* artist_ = playerctl_player_get_artist( last_active_player_, &error )) {
     spdlog::debug( "mpris[{}]: artist = {}", info.name, artist_ );
@@ -836,13 +944,23 @@ bool Mpris::handleToggle(GdkEventButton* const& e) {
 
 auto Mpris::update() -> void {
   auto opt = worker_->getInfo();
+#ifdef HAVE_MPRIS_SPECTRUM
+  if (spectrum_) {
+    const bool visible = opt && (!config_["spectrum-music-only"].asBool() || opt->music);
+    spectrum_->setPlaying(visible && opt->status == PLAYERCTL_PLAYBACK_STATUS_PLAYING);
+    spectrum_->set_visible(visible);
+  }
+#endif
   if (!opt) {
     event_box_.set_visible(false);
     ALabel::update();
     return;
   }
   const auto& info = *opt;
-  if (hide_on_paused_ && info.status == PLAYERCTL_PLAYBACK_STATUS_PAUSED) {
+  // An explicitly empty stopped format should also release the module's spacing.
+  if ((hide_on_paused_ && info.status == PLAYERCTL_PLAYBACK_STATUS_PAUSED) ||
+      (info.status == PLAYERCTL_PLAYBACK_STATUS_STOPPED && config_["format-stopped"].isString() &&
+       format_stopped_.empty())) {
     event_box_.set_visible(false);
     ALabel::update();
     return;
@@ -872,6 +990,8 @@ auto Mpris::update() -> void {
     waybar::util::try_add_class(label_.get_style_context(), info.name);
   }
   lastPlayer = info.name;
+
+  if (title_) title_->setTitle(info.title.value_or(""));
 
   auto formatstr = format_;
   auto tooltipstr = tooltip_;
@@ -938,7 +1058,7 @@ auto Mpris::update() -> void {
           fmt::arg("player_icon", getIconFromJson(config_["player-icons"], info.name)),
           fmt::arg("status_icon", getIconFromJson(config_["status-icons"], info.status_string)));
 
-      setTooltipMarkup(tooltip_text);
+      if (setTooltipMarkup(tooltip_text) && title_) title_->set_tooltip_markup(tooltip_text);
     } catch (fmt::format_error const& e) {
       spdlog::warn("mpris: format error (tooltip): {}", e.what());
     }

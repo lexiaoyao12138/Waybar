@@ -53,3 +53,10 @@ result-*
 .ccls-cache
 _codeql_detected_source_root
 heaptrack*
+/.deps/
+/.agents/
+/.aws/
+/.codex/
+/artifacts/
+__pycache__/
+*.pyc

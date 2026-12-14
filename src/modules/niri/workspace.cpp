@@ -25,6 +25,11 @@ Workspace::Workspace(const Json::Value& workspace_data, Workspaces& manager)
     taskbar_box_.set_orientation(Gtk::ORIENTATION_VERTICAL);
   }
 
+  label_.setOpticalAlign(manager_.config()["optical-align"].asBool());
+  if (manager_.config()["optical-align"].asBool()) {
+    button_.set_valign(Gtk::ALIGN_CENTER);
+    box_.set_halign(Gtk::ALIGN_CENTER);
+  }
   button_.add(box_);
   box_.pack_start(label_, false, false, 0);
   box_.pack_start(taskbar_box_, false, false, 0);

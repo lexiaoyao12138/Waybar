@@ -3,6 +3,7 @@
 #include <gtkmm/label.h>
 #include <pangomm/attributes.h>
 #include <pangomm/attrlist.h>
+#include "util/ink_label.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -26,7 +27,7 @@ inline double fit_scale(double scale, int text_height, int available) {
  * scales its font down until all lines fit the height it gets. A multi-line format can then share a
  * horizontal bar with single-line modules without making the bar taller.
  */
-class FitLabel : public Gtk::Label {
+class FitLabel : public InkLabel {
  public:
   void setFitHeight(bool fit_height) {
     fit_height_ = fit_height;

@@ -42,6 +42,7 @@
 #endif
 #ifdef HAVE_NIRI
 #include "modules/niri/language.hpp"
+#include "modules/niri/recording.hpp"
 #include "modules/niri/window.hpp"
 #include "modules/niri/workspaces.hpp"
 #endif
@@ -132,6 +133,7 @@
 #endif
 #include "modules/cffi.hpp"
 #include "modules/custom.hpp"
+#include "modules/lexiaoyao.hpp"
 #include "modules/custom_graph.hpp"
 #include "modules/image.hpp"
 #include "modules/temperature.hpp"
@@ -167,6 +169,9 @@ waybar::AModule* waybar::Factory::makeModule(const std::string& name,
     auto hash_pos = name.find('#');
     auto ref = name.substr(0, hash_pos);
     auto id = hash_pos != std::string::npos ? name.substr(hash_pos + 1) : "";
+    if (ref.starts_with("lexiaoyao/")) {
+      return new waybar::modules::Lexiaoyao(ref.substr(10), id, config_[name]);
+    }
 #if defined(__FreeBSD__) || defined(__linux__)
     if (ref == "battery") {
       return new waybar::modules::Battery(id, bar_, config_[name]);
@@ -261,6 +266,9 @@ waybar::AModule* waybar::Factory::makeModule(const std::string& name,
 #ifdef HAVE_NIRI
     if (ref == "niri/language") {
       return new waybar::modules::niri::Language(id, bar_, config_[name]);
+    }
+    if (ref == "niri/recording") {
+      return new waybar::modules::niri::Recording(id, bar_, config_[name]);
     }
     if (ref == "niri/window") {
       return new waybar::modules::niri::Window(id, bar_, config_[name]);

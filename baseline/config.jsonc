@@ -1,0 +1,209 @@
+{
+  "reload_style_on_change": true,
+  "layer": "top",
+  "position": "top",
+  "spacing": 2,
+  "height": 32,
+  "modules-left": [
+    "custom/omarchy",
+    "niri/workspaces",
+    "niri/window"
+  ],
+  "modules-center": [
+    "custom/clock"
+  ],
+  "modules-right": [
+    "tray",
+    "bluetooth",
+    "custom/network",
+    "custom/audio",
+    "custom/net-up",
+    "custom/net-down",
+    "custom/hw-cpu",
+    "custom/hw-memory",
+    "custom/hw-disk",
+    "custom/power"
+  ],
+  "custom/omarchy": {
+    "format": "<span font='omarchy'></span>",
+    "on-click": "/home/dong/.local/bin/niri-launcher",
+    "on-click-right": "/home/dong/.local/bin/niri-terminal",
+    "tooltip-format": "Applications\n\nSuper + Space",
+    "tooltip": false
+  },
+  "cpu": {
+    "interval": 5,
+    "format": "󰍛",
+    "on-click": "/home/dong/.local/bin/niri-system-monitor",
+    "on-click-right": "/home/dong/.local/bin/niri-terminal",
+    "tooltip": false
+  },
+  "custom/clock": {
+    "exec": "/home/dong/.local/bin/omarchy-waybar watch clock",
+    "return-type": "json",
+    "format": "{}",
+    "tooltip": false,
+    "on-click": "/home/dong/.local/bin/omarchy-waybar cmd toggle clock",
+    "on-click-right": "/home/dong/.local/bin/omarchy-waybar cmd clock-cycle-format",
+    "on-click-middle": "/home/dong/.local/bin/omarchy-waybar cmd clock-timezone"
+  },
+  "custom/network": {
+    "exec": "/home/dong/.local/bin/omarchy-waybar watch network",
+    "return-type": "json",
+    "format": "{}",
+    "tooltip": false,
+    "on-click": "/home/dong/.local/bin/omarchy-waybar cmd toggle network",
+    "on-click-right": "/home/dong/.local/bin/omarchy-waybar cmd network-toggle-wifi",
+    "align": 0.5
+  },
+  "bluetooth": {
+    "format": "",
+    "format-off": "󰂲",
+    "format-disabled": "󰂲",
+    "format-connected": "󰂱",
+    "format-no-controller": "",
+    "tooltip-format": "Devices connected: {num_connections}",
+    "on-click": "/usr/bin/kcmshell6 kcm_bluetooth",
+    "tooltip": false,
+    "align": 0.5
+  },
+  "custom/audio": {
+    "exec": "/home/dong/.local/bin/omarchy-waybar watch audio",
+    "return-type": "json",
+    "format": "{}",
+    "tooltip": false,
+    "on-click": "/home/dong/.local/bin/omarchy-waybar cmd toggle audio",
+    "on-click-right": "/home/dong/.local/bin/omarchy-waybar cmd audio-mute-all",
+    "on-scroll-up": "/home/dong/.local/bin/omarchy-waybar cmd audio-volume-step 0.05",
+    "on-scroll-down": "/home/dong/.local/bin/omarchy-waybar cmd audio-volume-step -0.05",
+    "align": 0.5
+  },
+  "group/tray-expander": {
+    "orientation": "inherit",
+    "drawer": {
+      "transition-duration": 600,
+      "children-class": "tray-group-item"
+    },
+    "modules": [
+      "custom/expand-icon",
+      "tray"
+    ]
+  },
+  "custom/expand-icon": {
+    "format": "",
+    "tooltip": false,
+    "on-scroll-up": "",
+    "on-scroll-down": "",
+    "on-scroll-left": "",
+    "on-scroll-right": "",
+    "align": 0
+  },
+  "tray": {
+    "icon-size": 14,
+    "spacing": 8,
+    "tooltip": false,
+    "show-passive-items": true,
+    "icons": {
+      "flameshot": "/home/dong/.config/omarchy-niri/waybar/tray-font-awesome/camera.svg",
+      "Motrix_status_icon_*": "/home/dong/.config/omarchy-niri/waybar/tray-font-awesome/download.svg",
+      "Cachy-Update": "/home/dong/.config/omarchy-niri/waybar/tray-font-awesome/shop.svg",
+      "Antigravity_status_icon_*": "/home/dong/.config/omarchy-niri/waybar/tray-font-awesome/antigravity-curve.svg",
+      "verba": "/home/dong/.config/omarchy-niri/waybar/tray-font-awesome/microphone.svg",
+      "Fcitx": "/home/dong/.config/omarchy-niri/waybar/tray-font-awesome/keyboard.svg"
+    }
+  },
+  "niri/workspaces": {
+    "format": "{value}",
+    "format-icons": {
+      "default": "",
+      "1": "1",
+      "2": "2",
+      "3": "3",
+      "4": "4",
+      "5": "5",
+      "6": "6",
+      "7": "7",
+      "8": "8",
+      "9": "9",
+      "10": "0",
+      "active": "󱓻",
+      "focused": "󱓻"
+    },
+    "tooltip": false
+  },
+  "margin-top": 0,
+  "margin-bottom": 0,
+  "margin-left": 0,
+  "margin-right": 0,
+  "custom/power": {
+    "format": "",
+    "tooltip-format": "Power menu: Shutdown / Restart / Log out",
+    "on-click": "/home/dong/.local/bin/niri-session-menu",
+    "on-click-right": "/home/dong/.local/bin/niri-session-menu",
+    "tooltip": false,
+    "align": 0.5
+  },
+  "custom/net-up": {
+    "exec": "/usr/bin/cat /run/user/1000/waybar-hw-metrics/net-up.json",
+    "return-type": "json",
+    "interval": 1,
+    "format": "{}",
+    "tooltip": false,
+    "align": 0
+  },
+  "custom/net-down": {
+    "exec": "/usr/bin/cat /run/user/1000/waybar-hw-metrics/net-down.json",
+    "return-type": "json",
+    "interval": 1,
+    "format": "{}",
+    "tooltip": false,
+    "align": 0
+  },
+  "custom/hw-cpu": {
+    "exec": "/usr/bin/cat /run/user/1000/waybar-hw-metrics/cpu.json",
+    "return-type": "json",
+    "interval": 2,
+    "format": "{}",
+    "tooltip": false,
+    "on-click": "/home/dong/.local/bin/niri-system-monitor",
+    "on-click-right": "/home/dong/.local/bin/niri-terminal",
+    "align": 0
+  },
+  "custom/hw-gpu": {
+    "exec": "/usr/bin/cat /run/user/1000/waybar-hw-metrics/gpu.json",
+    "return-type": "json",
+    "interval": 2,
+    "format": "{}",
+    "tooltip": false,
+    "on-click": "/home/dong/.local/bin/niri-system-monitor",
+    "on-click-right": "/home/dong/.local/bin/niri-terminal"
+  },
+  "custom/hw-memory": {
+    "exec": "/usr/bin/cat /run/user/1000/waybar-hw-metrics/memory.json",
+    "return-type": "json",
+    "interval": 2,
+    "format": "{}",
+    "tooltip": false,
+    "on-click": "/home/dong/.local/bin/niri-system-monitor",
+    "on-click-right": "/home/dong/.local/bin/niri-terminal",
+    "align": 0
+  },
+  "custom/hw-disk": {
+    "exec": "/usr/bin/cat /run/user/1000/waybar-hw-metrics/disk.json",
+    "return-type": "json",
+    "interval": 2,
+    "format": "{}",
+    "tooltip": false,
+    "on-click": "/home/dong/.local/bin/niri-system-monitor",
+    "on-click-right": "/home/dong/.local/bin/niri-terminal",
+    "align": 0
+  },
+  "niri/window": {
+    "format": "",
+    "icon": true,
+    "icon-size": 18,
+    "tooltip": false,
+    "separate-outputs": true,
+    "show-empty": false
+  }
+}

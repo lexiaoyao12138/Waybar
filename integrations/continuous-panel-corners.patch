@@ -1,0 +1,266 @@
+--- a/qml/qs/Commons/BorderGeometry.js
++++ b/qml/qs/Commons/BorderGeometry.js
+@@ -172,12 +172,32 @@
+   return { tl: tl, tr: tr, br: br, bl: bl }
+ }
+ 
+-function appendArc(path, rx, ry, sweep, point) {
++// Optional fourth-order superellipse, matching niri's rounding_alpha.frag.
++// Sampling by the polar angle avoids the singular derivative of sqrt(cos(t)).
++function appendArc(path, rx, ry, sweep, point, continuous, corner) {
++  if (continuous && rx > 0 && ry > 0) {
++    var ends = [[1, 0], [0, 1], [-1, 0], [0, -1]]
++    var starts = [[0, -1], [1, 0], [0, 1], [-1, 0]]
++    var end = sweep ? ends[corner] : starts[corner]
++    var cx = point.x - end[0] * rx
++    var cy = point.y - end[1] * ry
++    var startAngle = (corner - 1 + (sweep ? 0 : 1)) * Math.PI / 2
++    var steps = 64
++    for (var i = 1; i < steps; ++i) {
++      var angle = startAngle + (sweep ? 1 : -1) * i / steps * Math.PI / 2
++      var dx = Math.cos(angle)
++      var dy = Math.sin(angle)
++      var norm = Math.pow(Math.pow(dx, 4) + Math.pow(dy, 4), 0.25)
++      path.push("L", cx + rx * dx / norm, cy + ry * dy / norm)
++    }
++    path.push("L", point.x, point.y)
++    return
++  }
+   if (rx > 0 && ry > 0) path.push("A", rx, ry, 0, 0, sweep, point.x, point.y)
+   else path.push("L", point.x, point.y)
+ }
+ 
+-function roundedRectPath(x, y, w, h, radii) {
++function roundedRectPath(x, y, w, h, radii, continuous) {
+   if (w <= 0 || h <= 0) return ""
+   var r = normalizeRadii(w, h, radii)
+   var right = x + w
+@@ -186,13 +206,13 @@
+ 
+   p.push("M", x + r.tl.rx, y)
+   p.push("H", right - r.tr.rx)
+-  appendArc(p, r.tr.rx, r.tr.ry, 1, { x: right, y: y + r.tr.ry })
++  appendArc(p, r.tr.rx, r.tr.ry, 1, { x: right, y: y + r.tr.ry }, continuous, 0)
+   p.push("V", bottom - r.br.ry)
+-  appendArc(p, r.br.rx, r.br.ry, 1, { x: right - r.br.rx, y: bottom })
++  appendArc(p, r.br.rx, r.br.ry, 1, { x: right - r.br.rx, y: bottom }, continuous, 1)
+   p.push("H", x + r.bl.rx)
+-  appendArc(p, r.bl.rx, r.bl.ry, 1, { x: x, y: bottom - r.bl.ry })
++  appendArc(p, r.bl.rx, r.bl.ry, 1, { x: x, y: bottom - r.bl.ry }, continuous, 2)
+   p.push("V", y + r.tl.ry)
+-  appendArc(p, r.tl.rx, r.tl.ry, 1, { x: x + r.tl.rx, y: y })
++  appendArc(p, r.tl.rx, r.tl.ry, 1, { x: x + r.tl.rx, y: y }, continuous, 3)
+   p.push("Z")
+ 
+   return p.join(" ")
+@@ -219,45 +239,45 @@
+   }
+ }
+ 
+-function appendForwardCorner(path, boundary, side) {
++function appendForwardCorner(path, boundary, side, continuous) {
+   var corner = boundary.corner[side]
+-  appendArc(path, corner.rx, corner.ry, 1, boundary.start[(side + 1) % 4])
+-}
+-
+-function appendReverseCorner(path, boundary, side) {
++  appendArc(path, corner.rx, corner.ry, 1, boundary.start[(side + 1) % 4], continuous, side)
++}
++
++function appendReverseCorner(path, boundary, side, continuous) {
+   var corner = boundary.corner[side]
+-  appendArc(path, corner.rx, corner.ry, 0, boundary.end[side])
+-}
+-
+-function reverseBoundaryPath(boundary) {
++  appendArc(path, corner.rx, corner.ry, 0, boundary.end[side], continuous, side)
++}
++
++function reverseBoundaryPath(boundary, continuous) {
+   var p = ["M", boundary.start[0].x, boundary.start[0].y]
+   for (var side = 3; side >= 0; side--) {
+-    appendReverseCorner(p, boundary, side)
++    appendReverseCorner(p, boundary, side, continuous)
+     p.push("L", boundary.start[side].x, boundary.start[side].y)
+   }
+   p.push("Z")
+   return p.join(" ")
+ }
+ 
+-function runPath(outer, inner, start, length) {
++function runPath(outer, inner, start, length, continuous) {
+   var previous = (start + 3) % 4
+   var next = (start + length) % 4
+   var p = ["M", outer.end[previous].x, outer.end[previous].y]
+ 
+-  appendForwardCorner(p, outer, previous)
++  appendForwardCorner(p, outer, previous, continuous)
+   for (var offset = 0; offset < length; offset++) {
+     var side = (start + offset) % 4
+     p.push("L", outer.end[side].x, outer.end[side].y)
+-    appendForwardCorner(p, outer, side)
++    appendForwardCorner(p, outer, side, continuous)
+   }
+ 
+   p.push("L", inner.start[next].x, inner.start[next].y)
+   for (var reverseOffset = length - 1; reverseOffset >= 0; reverseOffset--) {
+     var reverseSide = (start + reverseOffset) % 4
+-    appendReverseCorner(p, inner, reverseSide)
++    appendReverseCorner(p, inner, reverseSide, continuous)
+     p.push("L", inner.start[reverseSide].x, inner.start[reverseSide].y)
+   }
+-  appendReverseCorner(p, inner, previous)
++  appendReverseCorner(p, inner, previous, continuous)
+   p.push("Z")
+   return p.join(" ")
+ }
+@@ -274,7 +294,7 @@
+ // need two. The all-sides case is one compound winding path with a reversed
+ // inner loop. Disabled sides never require touching or epsilon-offset inner
+ // geometry, so a zero/zero rounded corner emits no border pixels.
+-function borderPaths(w, h, radius, widths) {
++function borderPaths(w, h, radius, widths, continuous) {
+   w = Math.max(0, Number(w) || 0)
+   h = Math.max(0, Number(h) || 0)
+   radius = Math.max(0, Number(radius) || 0)
+@@ -299,7 +319,7 @@
+     trrx: outerRadii.tr.rx, trry: outerRadii.tr.ry,
+     brrx: outerRadii.br.rx, brry: outerRadii.br.ry,
+     blrx: outerRadii.bl.rx, blry: outerRadii.bl.ry,
+-  })
++  }, continuous)
+ 
+   var iw = w - left - right
+   var ih = h - top - bottom
+@@ -326,20 +346,20 @@
+   var inner = borderBoundary(left, top, iw, ih, innerRadii)
+ 
+   if (enabled[0] && enabled[1] && enabled[2] && enabled[3])
+-    return [outerPath + " " + reverseBoundaryPath(inner)]
++    return [outerPath + " " + reverseBoundaryPath(inner, continuous)]
+ 
+   var paths = []
+   for (var start = 0; start < 4; start++) {
+     if (!enabled[start] || enabled[(start + 3) % 4]) continue
+     var length = 1
+     while (length < 4 && enabled[(start + length) % 4]) length++
+-    paths.push(runPath(outer, inner, start, length))
++    paths.push(runPath(outer, inner, start, length, continuous))
+   }
+   return paths
+ }
+ 
+-function ringPath(w, h, radius, widths) {
+-  return borderPaths(w, h, radius, widths).join(" ")
++function ringPath(w, h, radius, widths, continuous) {
++  return borderPaths(w, h, radius, widths, continuous).join(" ")
+ }
+ 
+ function gradientEndpoints(w, h, angle) {
+--- a/qml/qs/Commons/Style.qml
++++ b/qml/qs/Commons/Style.qml
+@@ -6,6 +6,8 @@
+   id: root
+ 
+   property int cornerRadius: 0
++  // Logical pixels, shared by all outer panel windows; matches local niri.
++  readonly property int windowCornerRadius: 18
+   property int gapsOut: 8
+   property var styleOverrides: ({})
+ 
+--- a/qml/qs/Ui/BorderOverlay.qml
++++ b/qml/qs/Ui/BorderOverlay.qml
+@@ -11,13 +11,14 @@
+ 
+   property var borderSpec: Border.none()
+   property real radius: 0
++  property bool continuousCorners: false
+ 
+   readonly property var _widths: borderSpec && borderSpec.widths ? borderSpec.widths : Geometry.parseWidthSpec(0, 0)
+   readonly property bool hasBorder: Geometry.maxWidth(_widths) > 0
+   readonly property var _gradient: borderSpec && borderSpec.gradient ? borderSpec.gradient : ({ colors: [], angle: 0, enabled: false })
+   readonly property var _colors: _gradient.enabled ? _gradient.colors : [Border.color(borderSpec), Border.color(borderSpec)]
+   readonly property var _endpoints: Geometry.gradientEndpoints(width, height, _gradient.angle || 0)
+-  readonly property string _path: Geometry.ringPath(width, height, radius, _widths)
++  readonly property string _path: Geometry.ringPath(width, height, radius, _widths, continuousCorners)
+ 
+   visible: hasBorder && width > 0 && height > 0
+   anchors.fill: parent
+--- a/qml/qs/Ui/BorderSurface.qml
++++ b/qml/qs/Ui/BorderSurface.qml
+@@ -1,4 +1,6 @@
+ import QtQuick
++import QtQuick.Shapes
++import "../Commons/BorderGeometry.js" as Geometry
+ import qs.Commons
+ 
+ // Rectangle-compatible surface with Omarchy border specs. Uses native
+@@ -7,6 +9,8 @@
+ Rectangle {
+   id: root
+ 
++  property bool continuousCorners: false
++  property color surfaceColor: "transparent"
+   property var borderSpec: Border.none()
+   property real padding: 0
+   property real topPadding: padding
+@@ -22,10 +26,31 @@
+   readonly property real contentRightInset: borderRight + rightPadding
+   readonly property real contentBottomInset: borderBottom + bottomPadding
+   readonly property real contentLeftInset: borderLeft + leftPadding
+-  readonly property bool usesOverlayBorder: Border.needsOverlay(borderSpec)
++  readonly property bool usesOverlayBorder: Border.needsOverlay(borderSpec) || (continuousCorners && Geometry.maxWidth(borderSpec.widths) > 0)
+ 
+-  border.color: Border.canUseNative(borderSpec) ? Border.color(borderSpec) : "transparent"
+-  border.width: Border.canUseNative(borderSpec) ? Border.uniformWidth(borderSpec) : 0
++  border.color: !continuousCorners && Border.canUseNative(borderSpec) ? Border.color(borderSpec) : "transparent"
++  border.width: !continuousCorners && Border.canUseNative(borderSpec) ? Border.uniformWidth(borderSpec) : 0
++
++  // The native Rectangle stays transparent for continuous surfaces. Both fill
++  // and border use the same outline; controls retain their native renderer.
++  Loader {
++    anchors.fill: parent
++    active: root.continuousCorners
++    sourceComponent: Shape {
++      anchors.fill: parent
++      preferredRendererType: Shape.CurveRenderer
++      ShapePath {
++        strokeWidth: 0
++        fillColor: root.surfaceColor
++        PathSvg {
++          path: Geometry.roundedRectPath(0, 0, root.width, root.height, {
++            tlrx: root.radius, tlry: root.radius, trrx: root.radius, trry: root.radius,
++            brrx: root.radius, brry: root.radius, blrx: root.radius, blry: root.radius
++          }, true)
++        }
++      }
++    }
++  }
+ 
+   Loader {
+     anchors.fill: parent
+@@ -34,6 +59,7 @@
+     sourceComponent: BorderOverlay {
+       anchors.fill: parent
+       radius: root.radius
++      continuousCorners: root.continuousCorners
+       borderSpec: root.borderSpec
+     }
+   }
+--- a/qml/qs/Ui/KeyboardPanel.qml
++++ b/qml/qs/Ui/KeyboardPanel.qml
+@@ -167,10 +167,12 @@
+     width: root.morphed(root.morphFrom.width, root.contentWidth)
+     height: root.morphed(root.morphFrom.height, root.drawnHeight)
+     clip: root.morph < 1 || root.drawnHeight < root.contentHeight - 0.5
+-    color: Commons.Color.popups.background
++    color: "transparent"
++    surfaceColor: Commons.Color.popups.background
++    continuousCorners: true
+     borderSpec: root.borderSpec
+     padding: root.padding
+-    radius: Style.cornerRadius
++    radius: Style.windowCornerRadius
+ 
+     property real shown: root.open ? 1 : 0
+     Behavior on shown {

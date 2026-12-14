@@ -1,6 +1,7 @@
 #include "bar.hpp"
 
 #include <gtk-layer-shell.h>
+#include <gtkmm/sizegroup.h>
 #include <spdlog/spdlog.h>
 
 #include <algorithm>
@@ -780,6 +781,10 @@ void waybar::Bar::getModules(const Factory& factory, const std::string& pos,
           }
           if (pos == "modules-center") {
             modules_center_.emplace_back(module_sp);
+            if (config["center-anchor"].isString() && config["center-anchor"].asString() == ref &&
+                !center_.get_center_widget()) {
+              center_.set_center_widget(*module_sp);
+            }
           }
           if (pos == "modules-right") {
             modules_right_.emplace_back(module_sp);
@@ -833,7 +838,29 @@ auto waybar::Bar::setupWidgets() -> void {
     left_.pack_start(*module, module->expandEnabled(), module->expandEnabled());
   }
 
-  if (!no_center) {
+  if (auto* anchor = center_.get_center_widget()) {
+    // Equal requisitions keep the anchor at the midpoint. Pack both sides from
+    // the anchor outwards so showing a module never moves its inner neighbors.
+    auto* before = Gtk::manage(new Gtk::Box(orientation, center_.get_spacing()));
+    auto* after = Gtk::manage(new Gtk::Box(orientation, center_.get_spacing()));
+    auto sides = Gtk::SizeGroup::create(orientation == Gtk::ORIENTATION_HORIZONTAL
+                                            ? Gtk::SIZE_GROUP_HORIZONTAL
+                                            : Gtk::SIZE_GROUP_VERTICAL);
+    sides->add_widget(*before);
+    sides->add_widget(*after);
+    center_.pack_start(*before, false, false);
+    center_.pack_end(*after, false, false);
+
+    auto pivot = std::find_if(modules_center_.begin(), modules_center_.end(), [anchor](auto& mod) {
+      return &static_cast<Gtk::Widget&>(*mod) == anchor;
+    });
+    for (auto it = pivot; it != modules_center_.begin();) {
+      before->pack_end(**--it, false, false);
+    }
+    for (auto it = std::next(pivot); it != modules_center_.end(); ++it) {
+      after->pack_start(**it, false, false);
+    }
+  } else if (!no_center) {
     for (auto const& module : modules_center_) {
       center_.pack_start(*module, module->expandEnabled(), module->expandEnabled());
     }

@@ -4,6 +4,7 @@
 #include <gtkmm/button.h>
 #include <gtkmm/image.h>
 #include <gtkmm/label.h>
+#include "util/ink_label.hpp"
 #include <json/value.h>
 
 #include <map>
@@ -50,7 +51,7 @@ class Workspace {
   //                 └─ taskbar_box_  app icon buttons (shown only when taskbar enabled)
   Gtk::Button button_;
   Gtk::Box box_;   
-  Gtk::Label label_;
+  util::InkLabel label_;
   Gtk::Box taskbar_box_; 
   std::map<uint64_t, TaskbarButton> taskbar_buttons_;
 };

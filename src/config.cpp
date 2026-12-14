@@ -1,4 +1,5 @@
 #include "config.hpp"
+#include <gio/gio.h>
 
 #include <spdlog/spdlog.h>
 #include <unistd.h>
@@ -88,6 +89,23 @@ std::optional<std::string> Config::findConfigPath(const std::vector<std::string>
 void Config::setupConfig(Json::Value& dst, const std::string& config_file, int depth) {
   if (depth > 100) {
     throw std::runtime_error("Aborting due to likely recursive include in config files");
+  }
+  if (config_file == "builtin:lexiaoyao") {
+    GError* error = nullptr;
+    auto* bytes = g_resources_lookup_data("/org/lexiaoyao/waybar/config.json", G_RESOURCE_LOOKUP_FLAGS_NONE, &error);
+    if (!bytes) {
+      std::string message = error ? error->message : "Missing builtin configuration";
+      g_clear_error(&error);
+      throw std::runtime_error(message);
+    }
+    gsize size;
+    auto* data = static_cast<const char*>(g_bytes_get_data(bytes, &size));
+    std::string str(data, size);
+    g_bytes_unref(bytes);
+    util::JsonParser parser;
+    auto value = parser.parse(str);
+    mergeConfig(dst, value);
+    return;
   }
   std::ifstream file(config_file);
   if (!file.is_open()) {

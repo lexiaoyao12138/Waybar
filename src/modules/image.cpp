@@ -97,7 +97,9 @@ auto waybar::modules::Image::update() -> void {
 namespace waybar::modules::image {
 
 // Decodes the file at `path` scaled to fit in size x size, on the worker thread; empty on failure.
-static Glib::RefPtr<Gdk::Pixbuf> loadImage(const std::string& path, int size) {
+static Glib::RefPtr<Gdk::Pixbuf> loadImage(const std::string& path, int size,
+                                          std::string* cached_bytes = nullptr,
+                                          Glib::RefPtr<Gdk::Pixbuf> previous = {}) {
   constexpr off_t max_file_size = 64 << 20;
   constexpr int64_t max_pixels = 1 << 26;
   // SleeperThread::stop() cancels the worker: never inside gdk-pixbuf or with the fd open
@@ -123,6 +125,23 @@ static Glib::RefPtr<Gdk::Pixbuf> loadImage(const std::string& path, int size) {
     return {};
   }
 
+  // Quota gauges are tiny and may be rewritten under the same name. Compare
+  // the actual bytes, not the filename or mtime. Keep large files streaming.
+  std::string bytes;
+  if (cached_bytes && st.st_size > 0 && st.st_size <= 64 * 1024) {
+    bytes.resize(static_cast<size_t>(st.st_size) + 1);
+    const auto got = ::pread(fd, bytes.data(), bytes.size(), 0);
+    if (got == st.st_size) {
+      bytes.resize(static_cast<size_t>(got));
+      if (previous && bytes == *cached_bytes) {
+        ::close(fd);
+        return previous;
+      }
+    } else {
+      bytes.clear();  // Short read or size changed: use the ordinary decoder.
+    }
+  }
+
   Glib::RefPtr<Gdk::Pixbuf> pixbuf;
   bool too_large = false;
   try {
@@ -141,8 +160,12 @@ static Glib::RefPtr<Gdk::Pixbuf> loadImage(const std::string& path, int size) {
     });
     guint8 buf[65536];
     ssize_t n = 0;
-    while (!too_large && (n = ::read(fd, buf, sizeof(buf))) > 0) {
-      loader->write(buf, static_cast<gsize>(n));
+    if (!bytes.empty()) {
+      loader->write(reinterpret_cast<const guint8*>(bytes.data()), bytes.size());
+    } else {
+      while (!too_large && (n = ::read(fd, buf, sizeof(buf))) > 0) {
+        loader->write(buf, static_cast<gsize>(n));
+      }
     }
     loader->close();
     if (!too_large && n == 0) {
@@ -154,6 +177,7 @@ static Glib::RefPtr<Gdk::Pixbuf> loadImage(const std::string& path, int size) {
     }
   }
   ::close(fd);
+  if (cached_bytes) *cached_bytes = pixbuf ? std::move(bytes) : std::string{};
   return pixbuf;
 }
 
@@ -371,9 +395,12 @@ void SingleImageStrategy::fetch() {
 
   std::unique_lock<std::mutex> lock(mutex_);
   const int scale_factor = scale_factor_;
+  auto previous = pixbuf_;
+  if (scale_factor != pixbuf_scale_factor_) previous.reset();
   lock.unlock();
-  auto pixbuf = loadImage(path_, size_ * scale_factor);
+  auto pixbuf = loadImage(path_, size_ * scale_factor, &cached_bytes_, previous);
   lock.lock();
+  if (pixbuf != pixbuf_ || scale_factor != pixbuf_scale_factor_) image_dirty_ = true;
   pixbuf_.swap(pixbuf);
   pixbuf_scale_factor_ = scale_factor;
 }
@@ -390,31 +417,33 @@ bool SingleImageStrategy::update() {
     // null window aborts startup. Fall back to setting the pixbuf directly while the
     // widget is unrealized, and use the crisp surface path once a window is available.
     auto window = image_.get_window();
-    if (window) {
-      auto surface = Gdk::Cairo::create_surface_from_pixbuf(pixbuf_, pixbuf_scale_factor_, window);
-      image_.set(surface);
-    } else {
-      image_.set(pixbuf_);
-    }
-    image_.show();
-
-    if (hasTooltip_ && !tooltip_.empty()) {
-      // ustring::operator!= collates, which crashes on invalid UTF-8; compare bytes
-      if (box_.get_tooltip_markup().raw() != tooltip_) {
-        box_.set_tooltip_markup(tooltip_);
+    if (image_dirty_ || rendered_with_window_ != static_cast<bool>(window)) {
+      if (window) {
+        auto surface = Gdk::Cairo::create_surface_from_pixbuf(pixbuf_, pixbuf_scale_factor_, window);
+        image_.set(surface);
+      } else {
+        image_.set(pixbuf_);
       }
+      rendered_with_window_ = static_cast<bool>(window);
+      image_.show();
+      box_.get_style_context()->remove_class("empty");
     }
-
-    box_.get_style_context()->remove_class("empty");
-  } else {
+    // A tooltip can change even when the image is a byte-for-byte match.
+    if (hasTooltip_ && box_.get_tooltip_markup().raw() != tooltip_) {
+      box_.set_tooltip_markup(tooltip_);
+    }
+  } else if (image_dirty_) {
     image_.clear();
     image_.hide();
     box_.get_style_context()->add_class("empty");
   }
+  image_dirty_ = false;
   return scale_factor_ == pixbuf_scale_factor_;
 }
 
 void SingleImageStrategy::parseOutputRaw() {
+  path_.clear();
+  tooltip_.clear();
   std::istringstream output(output_.out);
   std::string line;
   int i = 0;

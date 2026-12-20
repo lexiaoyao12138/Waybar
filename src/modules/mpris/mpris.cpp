@@ -6,7 +6,9 @@
 
 #include <fmt/core.h>
 
+#include <cairomm/surface.h>
 #include <cmath>
+#include <cstdint>
 #include <optional>
 #include <sstream>
 #include <string>
@@ -51,12 +53,38 @@ class Mpris::Title : public Gtk::DrawingArea {
     start_ = 0;
     offset_ = 0;
     layout_.reset();
+    strip_.clear();
     queue_draw();
   }
 
   void on_style_updated() override {
     Gtk::DrawingArea::on_style_updated();
     resetLayout();
+  }
+
+  void on_unmap() override {
+    if (tick_) remove_tick_callback(tick_);
+    tick_ = 0;
+    Gtk::DrawingArea::on_unmap();
+  }
+
+  // Rasterize the styled title once at native display scale. Never allocate
+  // an unbounded surface for metadata supplied by a remote media player.
+  bool prepareStrip(int scale, int height, int y) {
+    if (strip_ && strip_scale_ == scale && strip_height_ == height) return true;
+    strip_.clear();
+    const auto w = (static_cast<int64_t>(ink_.get_width()) + 2 * pad_) * scale;
+    const auto h = static_cast<int64_t>(height) * scale;
+    if (w <= 0 || h <= 0 || w > 16384 || h > 1024 || w * h > 2 * 1024 * 1024) return false;
+    auto surface = Cairo::ImageSurface::create(Cairo::FORMAT_ARGB32, static_cast<int>(w),
+                                                static_cast<int>(h));
+    cairo_surface_set_device_scale(surface->cobj(), scale, scale);
+    auto ctx = Cairo::Context::create(surface);
+    get_style_context()->render_layout(ctx, pad_ - ink_.get_x(), y, layout_);
+    strip_ = surface;
+    strip_scale_ = scale;
+    strip_height_ = height;
+    return true;
   }
 
   bool on_draw(const Cairo::RefPtr<Cairo::Context>& cr) override {
@@ -69,13 +97,21 @@ class Mpris::Title : public Gtk::DrawingArea {
     }
     const int width = get_allocated_width();
     const int stride = ink_.get_width() + 24;
-    if (ink_.get_width() > width && !tick_) {
+    if (ink_.get_width() <= width && tick_) {
+      remove_tick_callback(tick_);
+      tick_ = 0;
+      start_ = 0;
+      offset_ = 0;
+    }
+    if (ink_.get_width() > width && !tick_ && get_mapped()) {
       tick_ = add_tick_callback([this, stride](const Glib::RefPtr<Gdk::FrameClock>& clock) {
         const auto now = clock->get_frame_time();
         if (!start_) start_ = now;
         // Hold the beginning for a second on each pass, then move at 30 px/s.
         const double phase = std::fmod((now - start_) * 0.000030, stride + 30.0);
-        const double next = std::max(0.0, phase - 30.0);
+        // Avoid submitting another frame for the same physical pixel.
+        const int scale = get_scale_factor();
+        const double next = std::round(std::max(0.0, phase - 30.0) * scale) / scale;
         if (offset_ != next) {
           offset_ = next;
           queue_draw();
@@ -87,12 +123,25 @@ class Mpris::Title : public Gtk::DrawingArea {
     cr->clip();
     const double x = -ink_.get_x() - offset_;
     const int y = (get_allocated_height() - ink_.get_height()) / 2 - ink_.get_y();
-    auto style = get_style_context();
-    style->render_layout(cr, x, y, layout_);
-    if (tick_ && stride - offset_ < width) style->render_layout(cr, x + stride, y, layout_);
+    if (tick_ && prepareStrip(get_scale_factor(), get_allocated_height(), y)) {
+      cr->set_source(strip_, -offset_ - pad_, 0);
+      cr->paint();
+      if (stride - offset_ < width) {
+        cr->set_source(strip_, stride - offset_ - pad_, 0);
+        cr->paint();
+      }
+    } else {
+      auto style = get_style_context();
+      style->render_layout(cr, x, y, layout_);
+      if (tick_ && stride - offset_ < width) style->render_layout(cr, x + stride, y, layout_);
+    }
     return true;
   }
 
+  static constexpr int pad_ = 8;
+  Cairo::RefPtr<Cairo::ImageSurface> strip_;
+  int strip_scale_ = 0;
+  int strip_height_ = 0;
   std::string text_;
   Glib::RefPtr<Pango::Layout> layout_;
   Pango::Rectangle ink_;

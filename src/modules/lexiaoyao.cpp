@@ -87,7 +87,7 @@ static std::shared_ptr<MetricsService> acquire(const std::string& interface) {
 Lexiaoyao::Lexiaoyao(const std::string& metric,const std::string& id,const Json::Value& config)
     : AModule(config,"lexiaoyao-"+metric,id), metric_(metric) {
   static const std::map<std::string,std::string> icons{
-    {"cpu","󰘚"},{"memory","󰍛"},{"disk","󰋊"},{"net-up",""},{"net-down",""}};
+    {"cpu","󰍛"},{"memory",""},{"disk","󰋊"},{"net-up",""},{"net-down",""}};
   if (!icons.contains(metric)) throw std::runtime_error("Unknown lexiaoyao metric: "+metric);
   box_.set_name("lexiaoyao-"+metric);
   box_.get_style_context()->add_class("module");

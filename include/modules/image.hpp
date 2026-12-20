@@ -50,6 +50,10 @@ class SingleImageStrategy : public IStrategy {
   std::mutex mutex_;
   std::string tooltip_;
   Glib::RefPtr<Gdk::Pixbuf> pixbuf_;
+  // Only the worker accesses these bytes; pixbuf_ and the UI flags use mutex_.
+  std::string cached_bytes_;
+  bool image_dirty_ = true;
+  bool rendered_with_window_ = false;
   int pixbuf_scale_factor_;
   int scale_factor_;
 };

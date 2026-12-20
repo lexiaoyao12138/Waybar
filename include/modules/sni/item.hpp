@@ -73,6 +73,7 @@ class Item : public sigc::trackable {
   int order_ = -1;  // -1 means not set
 
  private:
+  bool nerd_icons_;
   bool optical_align_ = false;
   void onConfigure(GdkEventConfigure* ev);
   void proxyReady(Glib::RefPtr<Gio::AsyncResult>& result);

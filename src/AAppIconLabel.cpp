@@ -10,6 +10,7 @@
 #include <optional>
 
 #include "util/gtk_icon.hpp"
+#include "util/nerd_icon.hpp"
 #include "util/optical_pixbuf.hpp"
 
 namespace waybar {
@@ -142,6 +143,16 @@ void AAppIconLabel::updateAppIconName(const std::string& app_identifier,
     return;
   }
 
+  if (nerd_icons_ && !app_identifier.empty() && config_["icons"].isObject()) {
+    const auto& override_icon = config_["icons"][app_identifier];
+    if (override_icon.isString() && !override_icon.asString().empty()) {
+      app_id_.clear();
+      app_icon_name_ = override_icon.asString();
+      update_app_icon_ = true;
+      return;
+    }
+  }
+  app_id_ = app_identifier;
   const auto icon_name = getIconName(app_identifier, alternative_app_identifier);
   if (icon_name.has_value()) {
     app_icon_name_ = icon_name.value();
@@ -154,6 +165,18 @@ void AAppIconLabel::updateAppIconName(const std::string& app_identifier,
 void AAppIconLabel::updateAppIcon() {
   if (update_app_icon_ || (!iconEnabled() && image_.get_visible())) {
     update_app_icon_ = false;
+    if (nerd_icons_ && !app_id_.empty()) {
+      const int scale = image_.get_scale_factor();
+      auto style = image_.get_style_context();
+      auto pixbuf = util::nerdIcon({app_id_, app_icon_name_}, app_icon_size_ * scale,
+                                   style->get_color(style->get_state()));
+      if (pixbuf) {
+        if (config_["optical-align"].asBool()) pixbuf = util::opticalPixbuf(pixbuf, scale);
+        image_.set(Gdk::Cairo::create_surface_from_pixbuf(pixbuf, scale, image_.get_window()));
+        image_.show();
+        return;
+      }
+    }
     if (config_["optical-align"].asBool() && !app_icon_name_.empty()) {
       try {
         int scale = image_.get_scale_factor();

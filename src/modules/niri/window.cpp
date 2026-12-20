@@ -12,6 +12,14 @@ namespace waybar::modules::niri {
 
 Window::Window(const std::string& id, const Bar& bar, const Json::Value& config)
     : AAppIconLabel(config, "window", id, "{title}", 0, true), bar_(bar) {
+  nerd_icons_ = config.get("nerd-icons", true).asBool();
+  if (nerd_icons_) {
+    image_.signal_style_updated().connect([this] {
+      update_app_icon_ = true;
+      updateAppIcon();
+    });
+    image_.property_scale_factor().signal_changed().connect([this] { dp.emit(); });
+  }
   if (!gIPC) gIPC = std::make_unique<IPC>();
 
   gIPC->registerForIPC("WindowsChanged", this);

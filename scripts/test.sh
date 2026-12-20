@@ -10,6 +10,8 @@ build/test-metrics
 c++ -std=c++20 -O2 -I include tests/optical.cpp src/util/ink_label.cpp $(pkg-config --cflags --libs gtkmm-3.0 jsoncpp) -o build/test-optical
 c++ -std=c++20 -O2 -I include tests/rate_slot.cpp src/util/ink_label.cpp $(pkg-config --cflags --libs gtkmm-3.0) -o build/test-rate-slot
 c++ -std=c++20 -O2 -I include tests/weather_center.cpp src/util/ink_label.cpp $(pkg-config --cflags --libs gtkmm-3.0) -o build/test-weather-center
+c++ -std=c++20 -O2 -I include tests/nerd_icon.cpp src/util/nerd_icon.cpp $(pkg-config --cflags --libs gtkmm-3.0 pangocairo harfbuzz) -o build/test-nerd-icon
+GDK_BACKEND=wayland build/test-nerd-icon
 for scale in 1 2; do
   GDK_BACKEND=wayland GDK_SCALE="$scale" build/test-weather-center > "artifacts/weather-center-${scale}x.txt"
   cat "artifacts/weather-center-${scale}x.txt"

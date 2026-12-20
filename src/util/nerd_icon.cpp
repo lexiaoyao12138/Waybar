@@ -1,0 +1,100 @@
+#include "util/nerd_icon.hpp"
+
+#include <cairomm/context.h>
+#include <gdk/gdk.h>
+#include <pango/pangocairo.h>
+
+#include <algorithm>
+#include <cmath>
+#include <string>
+#include <unordered_map>
+
+namespace waybar::util {
+namespace {
+std::string appName(std::string_view id) {
+  if (id.empty() || id.size() > 256) return {};
+  id.remove_prefix(id.find_last_of('/') + 1);
+  std::string name(id);
+  std::transform(name.begin(), name.end(), name.begin(), g_ascii_tolower);
+  for (std::string_view suffix : {".desktop", ".svg", ".png", ".xpm", "-symbolic"}) {
+    if (name.ends_with(suffix)) name.resize(name.size() - suffix.size());
+  }
+  if (name.starts_with("chrome_status_icon_")) return {};
+  if (auto pos = name.find("_status_icon_"); pos != std::string::npos) name.resize(pos);
+  if (name.find('.') != name.rfind('.')) name.erase(0, name.rfind('.') + 1);
+  if (name == "telegramdesktop" || name == "telegram-desktop") return "telegram";
+  if (name == "google-chrome" || name == "google-chrome-stable") return "chrome";
+  if (name == "chatgpt") return "openai";
+  if (name == "code" || name == "visual-studio-code") return "vscode";
+  if (name == "firefox-esr") return "firefox";
+  std::replace(name.begin(), name.end(), '-', '_');
+  return name;
+}
+
+class IconFont {
+ public:
+  IconFont(const IconFont&) = delete;
+  IconFont& operator=(const IconFont&) = delete;
+
+  IconFont() {
+    auto* context = pango_font_map_create_context(pango_cairo_font_map_get_default());
+    auto* desc = pango_font_description_from_string(
+        "Symbols Nerd Font,JetBrainsMono Nerd Font Propo,FiraCode Nerd Font 96");
+    font_ = pango_context_load_font(context, desc);
+    pango_font_description_free(desc);
+    g_object_unref(context);
+  }
+
+  ~IconFont() { g_clear_object(&font_); }
+
+  Glib::RefPtr<Gdk::Pixbuf> render(const std::string& name, int height, const Gdk::RGBA& color) {
+    if (!font_ || name.empty()) return {};
+    if (glyphs_.size() >= 512) glyphs_.clear();
+    auto [it, inserted] = glyphs_.try_emplace(name, 0);
+    if (inserted) it->second = lookup(name);
+    if (!it->second) return {};
+
+    auto* font = pango_cairo_font_get_scaled_font(PANGO_CAIRO_FONT(font_));
+    if (!font) return {};
+    cairo_glyph_t glyph{it->second, 0, 0};
+    cairo_text_extents_t bounds;
+    cairo_scaled_font_glyph_extents(font, &glyph, 1, &bounds);
+    if (bounds.height <= 0 || bounds.width <= 0 || bounds.width > 4 * bounds.height) return {};
+    int width = std::max(1, static_cast<int>(std::round(height * bounds.width / bounds.height)));
+    auto surface = Cairo::ImageSurface::create(Cairo::FORMAT_ARGB32, width, height);
+    auto cr = Cairo::Context::create(surface);
+    cr->scale(width / bounds.width, height / bounds.height);
+    cr->translate(-bounds.x_bearing, -bounds.y_bearing);
+    cairo_set_scaled_font(cr->cobj(), font);
+    cairo_glyph_path(cr->cobj(), &glyph, 1);
+    cr->set_source_rgba(color.get_red(), color.get_green(), color.get_blue(), color.get_alpha());
+    cr->fill();
+    return Glib::wrap(gdk_pixbuf_get_from_surface(surface->cobj(), 0, 0, width, height));
+  }
+
+ private:
+  unsigned lookup(const std::string& name) const {
+    auto* font = pango_font_get_hb_font(font_);
+    for (auto prefix : {"fa-", "md-", "dev-", "cod-", "seti-", "linux-"}) {
+      unsigned glyph = 0;
+      if (hb_font_get_glyph_from_name(font, (prefix + name).c_str(), -1, &glyph) && glyph)
+        return glyph;
+    }
+    return 0;
+  }
+
+  PangoFont* font_;
+  std::unordered_map<std::string, unsigned> glyphs_;
+};
+}  // namespace
+
+Glib::RefPtr<Gdk::Pixbuf> nerdIcon(std::initializer_list<std::string_view> identifiers, int height,
+                                   const Gdk::RGBA& color) {
+  if (height <= 0 || height > 512) return {};
+  static IconFont font;
+  for (auto id : identifiers) {
+    if (auto icon = font.render(appName(id), height, color)) return icon;
+  }
+  return {};
+}
+}  // namespace waybar::util

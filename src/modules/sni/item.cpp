@@ -26,6 +26,7 @@
 #include "util/optical_pixbuf.hpp"
 #include "util/format.hpp"  // IWYU pragma: keep
 #include "util/gtk_icon.hpp"
+#include "util/nerd_icon.hpp"
 #include "util/tooltip.hpp"
 
 template <>
@@ -74,6 +75,12 @@ Item::Item(const std::string& bn, const std::string& op, const Json::Value& conf
       on_updated_(on_updated),
       host_(host),
       orders_(orders) {
+  nerd_icons_ = config.get("nerd-icons", true).asBool();
+  if (nerd_icons_) {
+    image.signal_style_updated().connect([this] {
+      if (isReady() && !has_custom_icon_) updateImage();
+    });
+  }
   optical_align_ = config["optical-align"].asBool();
   if (config["icon-size"].isUInt()) {
     icon_size = config["icon-size"].asUInt();
@@ -544,6 +551,14 @@ Glib::RefPtr<Gdk::Pixbuf> Item::getIconPixbuf() {
   if (status_ == "needsattention") {
     if (auto attention_pixbuf = getAttentionIconPixbuf()) {
       return attention_pixbuf;
+    }
+  }
+
+  if (nerd_icons_ && !has_custom_icon_) {
+    auto style = image.get_style_context();
+    if (auto icon = util::nerdIcon({id, icon_name, title, tooltip.title.raw()}, getScaledIconSize(),
+                                   style->get_color(style->get_state()))) {
+      return icon;
     }
   }
 

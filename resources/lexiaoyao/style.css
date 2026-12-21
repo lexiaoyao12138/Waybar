@@ -54,6 +54,7 @@ window#waybar > box { background: transparent; }
     font-weight: normal;
     font-size: 15px;
 }
+#custom-audio { font-size: 13px; }
 #custom-clock:hover, #custom-omarchy:hover, #custom-audio:hover, #custom-network:hover,
 #bluetooth:hover, #custom-power:hover, #custom-expand-icon:hover {
     background: rgba(255,255,255,0.10);

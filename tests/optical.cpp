@@ -61,15 +61,27 @@ int main(int argc,char**argv) {
     row.pack_start(*label, false, false);
     labels.push_back(std::move(label));
   }
+  const auto audio_start = labels.size();
+  for (const auto* icon : {"", "", "", ""}) {
+    auto label = std::make_unique<TestInkLabel>();
+    label->set_name("custom-audio");
+    label->get_style_context()->add_provider(media_css, GTK_STYLE_PROVIDER_PRIORITY_USER);
+    label->setOpticalAlign(true);
+    label->set_text(icon);
+    row.pack_start(*label, false, false);
+    labels.push_back(std::move(label));
+  }
   win.add(row); win.set_default_size(-1,32);win.show_all();
   while (Gtk::Main::events_pending()) Gtk::Main::iteration(false);
   int scale=std::getenv("GDK_SCALE") ? std::max(1,std::atoi(std::getenv("GDK_SCALE"))) : 1;
   int previous_right=-8*scale;
-  bool passed = labels[markups.size()]->get_allocated_width() == labels.back()->get_allocated_width();
+  bool passed = labels[markups.size()]->get_allocated_width() == labels[audio_start - 1]->get_allocated_width();
   if (!passed) std::cerr << "MPRIS button width changed between playing and paused\n";
   auto strip=Cairo::ImageSurface::create(Cairo::FORMAT_ARGB32,row.get_allocated_width()*scale,32*scale);
   auto strip_cr=Cairo::Context::create(strip);strip_cr->scale(scale,scale);gtk_widget_draw(GTK_WIDGET(row.gobj()),strip_cr->cobj());
   strip->write_to_png("artifacts/optical-"+std::to_string(scale)+"x.png");
+  double previous_audio_alpha = 0;
+  std::vector<uint32_t> speaker;
   for (size_t i=0;i<labels.size();++i) {
     auto& label=*labels[i];int w=label.get_allocated_width(),h=label.get_allocated_height();
     auto surface=Cairo::ImageSurface::create(Cairo::FORMAT_ARGB32,w*scale,h*scale);
@@ -78,6 +90,18 @@ int main(int argc,char**argv) {
     for(int y=0;y<h*scale;++y){auto* pixels=reinterpret_cast<uint32_t*>(surface->get_data()+y*surface->get_stride());
       for(int x=0;x<w*scale;++x){unsigned a=pixels[x]>>24;if(a<=8)continue;
         left=std::min(left,x);right=std::max(right,x);sum+=a;moment+=a*(y+0.5);}}
+    if (i >= audio_start) {
+      passed &= w == labels[audio_start]->get_allocated_width() && sum > previous_audio_alpha;
+      previous_audio_alpha = sum;
+      std::vector<uint32_t> current;
+      for (int y = 0; y < h * scale; ++y) {
+        const auto* pixels = reinterpret_cast<const uint32_t*>(
+            surface->get_data() + y * surface->get_stride());
+        current.insert(current.end(), pixels, pixels + w * scale / 2);
+      }
+      if (i == audio_start) speaker = current;
+      passed &= current == speaker;
+    }
     int origin=label.get_allocation().get_x()*scale;
     int gap=origin+left-previous_right;
     double error=sum ? std::abs(moment/sum-h*scale/2.0) : 999;

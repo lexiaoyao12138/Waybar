@@ -5,6 +5,42 @@
 #include <cstdint>
 
 namespace waybar::util {
+namespace {
+int volumeLevel(const std::string& text) {
+  if (text == "") return 0;
+  if (text == "") return 1;
+  if (text == "") return 2;
+  if (text == "") return 3;
+  return -1;
+}
+
+void drawVolume(const Cairo::RefPtr<Cairo::Context>& cr, const Gdk::RGBA& color, int level) {
+  cr->set_source_rgba(color.get_red(), color.get_green(), color.get_blue(), color.get_alpha());
+  cr->set_line_join(Cairo::LINE_JOIN_ROUND);
+  cr->set_line_width(1.4);
+  cr->move_to(0.7, 5);
+  cr->line_to(3.2, 5);
+  cr->line_to(7, 1.8);
+  cr->line_to(7, 13.2);
+  cr->line_to(3.2, 10);
+  cr->line_to(0.7, 10);
+  cr->close_path();
+  cr->fill_preserve();
+  cr->stroke();
+
+  cr->set_line_cap(Cairo::LINE_CAP_ROUND);
+  cr->set_line_width(1.6);
+  for (int i = 0; i < 3; ++i) {
+    if (i == level) {
+      cr->set_source_rgba(color.get_red(), color.get_green(), color.get_blue(),
+                         color.get_alpha() * 0.35);
+    }
+    cr->arc(7, 7.5, 4.2 + 3 * i, -0.66, 0.66);
+    cr->stroke();
+  }
+}
+}  // namespace
+
 PangoLayout* InkLabel::readoutLayout(const std::string& markup) const {
   auto* layout = pango_layout_copy(const_cast<PangoLayout*>(get_layout()->gobj()));
   if (!markup.empty()) pango_layout_set_markup(layout, markup.c_str(), -1);
@@ -50,6 +86,18 @@ InkLabel::Raster InkLabel::rasterize(const std::string& markup, bool reference_d
   }
   PangoRectangle ink;
   pango_layout_get_pixel_extents(layout, &ink, nullptr);
+  const int level = get_name() == "custom-audio" ? volumeLevel(text) : -1;
+  if (level >= 0) {
+    auto* context = pango_layout_get_context(layout);
+    const auto* font = pango_context_get_font_description(context);
+    double size = pango_font_description_get_size(font) / double(PANGO_SCALE);
+    if (!pango_font_description_get_size_is_absolute(font)) {
+      const double dpi = pango_cairo_context_get_resolution(context);
+      size *= (dpi > 0 ? dpi : 96) / 72;
+    }
+    ink.height = std::max(1, int(std::lround(size)));
+    ink.width = std::lround(ink.height * 18.0 / 15);
+  }
   const int guard = 4;
   auto split = separator_.empty() ? text.find(' ') : text.find(separator_);
   if (split == std::string::npos && separator_.empty()) split = text.find(':');
@@ -67,7 +115,14 @@ InkLabel::Raster InkLabel::rasterize(const std::string& markup, bool reference_d
   auto cr = Cairo::Context::create(r.surface);
   cr->scale(r.scale, r.scale);
   // GTK supplies the current foreground, including hover/state and markup colors.
-  gtk_render_layout(get_style_context()->gobj(), cr->cobj(), guard - ink.x, guard - ink.y, layout);
+  if (level >= 0) {
+    auto style = get_style_context();
+    cr->translate(guard, guard);
+    cr->scale(ink.width / 18.0, ink.height / 15.0);
+    drawVolume(cr, style->get_color(style->get_state()), level);
+  } else {
+    gtk_render_layout(get_style_context()->gobj(), cr->cobj(), guard - ink.x, guard - ink.y, layout);
+  }
   g_object_unref(layout);
   r.surface->flush();
   const auto* pixels = r.surface->get_data();
@@ -84,7 +139,7 @@ InkLabel::Raster InkLabel::rasterize(const std::string& markup, bool reference_d
       weight += alpha; moment += alpha * (y + 0.5);
     }
   }
-  r.center_y = weight ? moment / weight : h / 2.0;
+  r.center_y = level >= 0 || !weight ? h / 2.0 : moment / weight;
   return r;
 }
 

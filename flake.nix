@@ -68,6 +68,7 @@
               nixfmt
               clang-tools
               gdb
+              (python3.withPackages (ps: [ ps.pillow ]))
             ]);
         };
       });
@@ -101,20 +102,32 @@
       overlays = {
         default = self.overlays.waybar;
         waybar = final: prev: {
-          waybar = final.callPackage ./nix/default.nix {
-            waybar = prev.waybar;
-            # take the first "version: '...'" from meson.build
-            version =
-              (builtins.head (
-                builtins.split "'" (
-                  builtins.elemAt (builtins.split " version: '" (builtins.readFile ./meson.build)) 2
-                )
-              ))
-              + "+date="
-              + (mkDate (self.lastModifiedDate or "19700101"))
-              + "_"
-              + (self.shortRev or "dirty");
-          };
+          waybar =
+            (final.callPackage ./nix/default.nix {
+              waybar = prev.waybar;
+              # take the first "version: '...'" from meson.build
+              version =
+                (builtins.head (
+                  builtins.split "'" (
+                    builtins.elemAt (builtins.split " version: '" (builtins.readFile ./meson.build)) 2
+                  )
+                ))
+                + "+date="
+                + (mkDate (self.lastModifiedDate or "19700101"))
+                + "_"
+                + (self.shortRev or "dirty");
+            }).overrideAttrs
+              (old: {
+                nativeBuildInputs = old.nativeBuildInputs ++ [ final.glib.dev ];
+                buildInputs =
+                  old.buildInputs
+                  ++ (with final; [
+                    fftwFloat
+                    fmt
+                    harfbuzz
+                    wayland-protocols
+                  ]);
+              });
         };
       };
 

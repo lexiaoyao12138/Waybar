@@ -34,3 +34,7 @@ format:
 
 clean:
 	rm -rf build
+
+.PHONY: release
+release:
+	@/usr/local/bin/lexiaoyao-release

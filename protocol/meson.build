@@ -1,5 +1,3 @@
-wl_protocol_dir = wayland_protos.get_variable(pkgconfig: 'pkgdatadir')
-
 wayland_scanner = find_program('wayland-scanner')
 
 # should check wayland_scanner's version, but it is hard to get
@@ -38,10 +36,8 @@ if wayland_protos.version().version_compare('>=1.39')
     ]
 endif
 
-if wayland_protos.version().version_compare('>=1.41')
-    client_protocols += [
-        [wl_protocol_dir, 'staging/ext-background-effect/ext-background-effect-v1.xml'],
-    ]
+if have_bar_blur
+    client_protocols += [[background_effect_xml]]
 endif
 
 client_protos_src = []

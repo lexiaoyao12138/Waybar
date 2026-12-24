@@ -30,6 +30,8 @@ for resource in config.json style.css; do
     cmp - "resources/lexiaoyao/$resource"
 done
 cp test/smoke/{lib.sh,config.jsonc,style.css} "$stage/test/"
+# Arch 的 Sway 带有容器未授予的 CAP_SYS_NICE，无头测试使用不带文件能力的副本。
+install -Dm755 "$(command -v sway)" "$stage/bin/sway"
 cd "$stage/test"
 runner=()
 if (( EUID == 0 )); then
@@ -37,7 +39,7 @@ if (( EUID == 0 )); then
   chown nobody "$stage/test"
   runner=(runuser -u nobody --)
 fi
-"${runner[@]}" env HOME="$PWD" WAYBAR_BIN="$bin" WAYBAR_SNAPSHOT_DIR="$PWD" \
+"${runner[@]}" env PATH="$stage/bin:$PATH" HOME="$PWD" WAYBAR_BIN="$bin" WAYBAR_SNAPSHOT_DIR="$PWD" \
   NO_AT_BRIDGE=1 GIO_USE_VFS=local dbus-run-session -- bash -e <<'SMOKE'
 source ./lib.sh
 smoke::setup

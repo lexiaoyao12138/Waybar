@@ -412,8 +412,11 @@ if get_option('umbriel')
     )
 endif
 
-if wayland_protos.version().version_compare('>=1.41')
-    # Bar-level blur-behind support (ext-background-effect-v1)
+fs = import('fs')
+wl_protocol_dir = wayland_protos.get_variable(pkgconfig: 'pkgdatadir')
+background_effect_xml = wl_protocol_dir / 'staging/ext-background-effect/ext-background-effect-v1.xml'
+have_bar_blur = fs.is_file(background_effect_xml)
+if have_bar_blur
     add_project_arguments('-DHAVE_BAR_BLUR', language: 'cpp')
 endif
 if true
@@ -730,7 +733,6 @@ if scdoc.found()
         }
     )
 
-    fs = import('fs')
     mandir = get_option('mandir')
     foreach file : man_files
         basename = fs.name(file)

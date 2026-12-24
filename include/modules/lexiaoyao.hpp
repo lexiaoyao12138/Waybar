@@ -18,7 +18,7 @@ class Lexiaoyao : public AModule {
   util::InkLabel icon_;
   util::StableReadout value_;
   std::shared_ptr<MetricsService> service_;
-  sigc::connection timer_;
+  sigc::connection update_connection_;
   std::string last_;
 };
 }

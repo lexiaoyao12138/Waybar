@@ -1,7 +1,9 @@
 #include "modules/lexiaoyao.hpp"
+#include "util/coalescing_dispatcher.hpp"
 #include "util/lexiaoyao_metrics.hpp"
 #include <glibmm/main.h>
 #include <sys/statvfs.h>
+#include <algorithm>
 #include <chrono>
 #include <condition_variable>
 #include <filesystem>
@@ -17,6 +19,7 @@ class MetricsService {
   explicit MetricsService(std::string interface) : interface_(std::move(interface)), worker_([this]{ run(); }) {}
   ~MetricsService() { { std::lock_guard lock(mutex_); stop_ = true; } wake_.notify_all(); worker_.join(); }
   Reading get(const std::string& key) { std::lock_guard lock(mutex_); return readings_[key]; }
+  util::CoalescingDispatcher network_updated;
  private:
   template<class F> void sample(const std::string& key, F f) {
     Reading reading;
@@ -34,10 +37,9 @@ class MetricsService {
   void run() {
     m::Cpu previous{}; bool cpu_ready = false, net_ready = false;
     std::array<uint64_t,2> net_previous{};
-    auto previous_time = std::chrono::steady_clock::now();
-    unsigned tick = 0;
-    while (true) {
-      auto now = std::chrono::steady_clock::now();
+    using Clock = std::chrono::steady_clock;
+    auto previous_time = Clock::now();
+    auto sampleNetwork = [&](Clock::time_point now) {
       try {
         std::ifstream f("/sys/class/net/" + interface_ + "/operstate");
         std::string state; f >> state;
@@ -55,7 +57,17 @@ class MetricsService {
         sample("net-up", []{ return Reading{}; }); sample("net-down", []{ return Reading{}; });
       }
       previous_time=now;
-      if (tick % 2 == 0) {
+      network_updated.emit();
+    };
+    auto next_network = previous_time;
+    auto next_system = previous_time;
+    while (true) {
+      const auto now = Clock::now();
+      if (now >= next_network) {
+        sampleNetwork(now);
+        next_network = now + std::chrono::seconds(3);
+      }
+      if (now >= next_system) {
         sample("cpu", [&]{ auto current=cpu(); auto old=previous; bool ready=cpu_ready;
           previous=current;cpu_ready=true;
           return ready ? percentage(m::cpuUsage(old,current),true) : Reading{}; });
@@ -63,10 +75,10 @@ class MetricsService {
         sample("disk", [&]{ struct statvfs s{};
           if (statvfs("/", &s)) throw std::runtime_error("statvfs failed");
           return percentage(m::diskUsage(s.f_blocks,s.f_bfree,s.f_bavail)); });
+        next_system = now + std::chrono::seconds(2);
       }
-      ++tick;
       std::unique_lock lock(mutex_);
-      if (wake_.wait_until(lock, now+std::chrono::seconds(1), [&]{return stop_;})) break;
+      if (wake_.wait_until(lock, std::min(next_network, next_system), [&] { return stop_; })) break;
     }
   }
   std::string interface_;
@@ -106,10 +118,19 @@ Lexiaoyao::Lexiaoyao(const std::string& metric,const std::string& id,const Json:
   box_.pack_start(value_,false,false);
   event_box_.add(box_);
   service_=acquire(config.get("interface","ens18").asString());
-  timer_=Glib::signal_timeout().connect([this]{ update();return true; },1000);
+  if (metric.starts_with("net-")) {
+    update_connection_ = service_->network_updated.connect([this] { update(); });
+  } else {
+    update_connection_ = Glib::signal_timeout().connect(
+        [this] {
+          update();
+          return true;
+        },
+        1000);
+  }
   update(); box_.show_all();
 }
-Lexiaoyao::~Lexiaoyao() { timer_.disconnect(); }
+Lexiaoyao::~Lexiaoyao() { update_connection_.disconnect(); }
 void Lexiaoyao::update() {
   const auto r=service_->get(metric_);
   if (last_!=r.text) {

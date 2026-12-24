@@ -53,7 +53,7 @@
     "optical-center": "bounds"
   },
   "custom/clock": {
-    "exec": "$HOME/.local/bin/omarchy-waybar watch clock",
+    "exec": "$HOME/.local/bin/omarchy-waybar watch clock | sed -uE 's/(星期|周)一/Mon/g; s/(星期|周)二/Tue/g; s/(星期|周)三/Wed/g; s/(星期|周)四/Thu/g; s/(星期|周)五/Fri/g; s/(星期|周)六/Sat/g; s/(星期|周)日/Sun/g'",
     "return-type": "json",
     "format": "{}",
     "tooltip": false,

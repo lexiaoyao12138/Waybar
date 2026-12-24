@@ -2,6 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 mkdir -p build artifacts
+python3 tests/right_order.py
 python3 tests/deploy.py
 c++ -std=c++20 -O2 -I include tests/spectrum.cpp src/util/output_spectrum.cpp src/modules/mpris/spectrum.cpp $(pkg-config --cflags --libs gtkmm-3.0 libpulse-mainloop-glib fftw3f) -o build/test-spectrum
 build/test-spectrum

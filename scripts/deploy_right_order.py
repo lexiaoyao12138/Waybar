@@ -11,19 +11,23 @@ import sys
 
 ROOT = Path(__file__).resolve().parent.parent
 CONFIG = Path.home() / '.config/waybar/config.jsonc'
-FIXED = [
-    'lexiaoyao/net-down', 'lexiaoyao/net-up', 'lexiaoyao/cpu',
-    'lexiaoyao/memory', 'lexiaoyao/disk', 'tray#system',
-    'custom/audio', 'custom/network', 'custom/power',
-]
 IDS = ['Cachy-Update', 'Fcitx']
 
 
 def reorder(config):
     config = deepcopy(config)
+    modules = config['modules-right']
+    bluetooth = [
+        name for name in modules if name.partition('#')[0] in ('bluetooth', 'custom/bluetooth')
+    ]
+    fixed = [
+        'lexiaoyao/net-down', 'lexiaoyao/net-up', 'lexiaoyao/cpu',
+        'lexiaoyao/memory', 'lexiaoyao/disk', 'tray#system',
+        'custom/audio', *bluetooth, 'custom/network', 'custom/power',
+    ]
     config['modules-right'] = ['niri/recording'] + [
-        module for module in config['modules-right'] if module not in FIXED and module != 'niri/recording'
-    ] + FIXED
+        module for module in modules if module not in fixed and module != 'niri/recording'
+    ] + fixed
     tray = config.setdefault('tray', {})
     system_tray = deepcopy(tray)
     system_tray.pop('ignore-list', None)

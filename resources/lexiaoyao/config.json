@@ -17,7 +17,6 @@
   "modules-right": [
     "niri/recording",
     "tray",
-    "bluetooth",
     "lexiaoyao/net-down",
     "lexiaoyao/net-up",
     "lexiaoyao/cpu",
@@ -25,6 +24,7 @@
     "lexiaoyao/disk",
     "tray#system",
     "custom/audio",
+    "bluetooth",
     "custom/network",
     "custom/power"
   ],
@@ -112,7 +112,8 @@
     "optical-align": true,
     "ignore-list": [
       "Fcitx",
-      "Cachy-Update"
+      "Cachy-Update",
+      "vicinae"
     ]
   },
   "niri/workspaces": {

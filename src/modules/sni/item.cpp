@@ -557,7 +557,7 @@ Glib::RefPtr<Gdk::Pixbuf> Item::getIconPixbuf() {
   if (nerd_icons_ && !has_custom_icon_) {
     auto style = image.get_style_context();
     if (auto icon = util::nerdIcon({id, icon_name, title, tooltip.title.raw()}, getScaledIconSize(),
-                                   style->get_color(style->get_state()))) {
+                                   style->get_color(style->get_state()), util::IconTarget::Tray)) {
       return icon;
     }
   }

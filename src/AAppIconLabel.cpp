@@ -169,7 +169,7 @@ void AAppIconLabel::updateAppIcon() {
       const int scale = image_.get_scale_factor();
       auto style = image_.get_style_context();
       auto pixbuf = util::nerdIcon({app_id_, app_icon_name_}, app_icon_size_ * scale,
-                                   style->get_color(style->get_state()));
+                                   style->get_color(style->get_state()), util::IconTarget::Window);
       if (pixbuf) {
         if (config_["optical-align"].asBool()) pixbuf = util::opticalPixbuf(pixbuf, scale);
         image_.set(Gdk::Cairo::create_surface_from_pixbuf(pixbuf, scale, image_.get_window()));

@@ -7,6 +7,8 @@
 #include <string_view>
 
 namespace waybar::util {
+enum class IconTarget { Window, Tray };
+
 Glib::RefPtr<Gdk::Pixbuf> nerdIcon(std::initializer_list<std::string_view> identifiers, int height,
-                                   const Gdk::RGBA& color);
-}
+                                   const Gdk::RGBA& color, IconTarget target);
+}  // namespace waybar::util

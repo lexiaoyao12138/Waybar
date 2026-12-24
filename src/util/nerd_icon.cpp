@@ -47,7 +47,8 @@ class IconFont {
 
   ~IconFont() { g_clear_object(&font_); }
 
-  Glib::RefPtr<Gdk::Pixbuf> render(const std::string& name, int height, const Gdk::RGBA& color) {
+  Glib::RefPtr<Gdk::Pixbuf> render(const std::string& name, int height, const Gdk::RGBA& color,
+                                   IconTarget target) {
     if (!font_ || name.empty()) return {};
     if (glyphs_.size() >= 512) glyphs_.clear();
     auto [it, inserted] = glyphs_.try_emplace(name, 0);
@@ -63,12 +64,24 @@ class IconFont {
     int width = std::max(1, static_cast<int>(std::round(height * bounds.width / bounds.height)));
     auto surface = Cairo::ImageSurface::create(Cairo::FORMAT_ARGB32, width, height);
     auto cr = Cairo::Context::create(surface);
-    cr->scale(width / bounds.width, height / bounds.height);
-    cr->translate(-bounds.x_bearing, -bounds.y_bearing);
+    const double stroke = target == IconTarget::Tray && name == "openai" ? bounds.height / 32 : 0;
+    cr->scale(width / (bounds.width + stroke), height / (bounds.height + stroke));
+    cr->translate(stroke / 2 - bounds.x_bearing, stroke / 2 - bounds.y_bearing);
     cairo_set_scaled_font(cr->cobj(), font);
     cairo_glyph_path(cr->cobj(), &glyph, 1);
-    cr->set_source_rgba(color.get_red(), color.get_green(), color.get_blue(), color.get_alpha());
-    cr->fill();
+    if (stroke > 0) {
+      cr->push_group();
+      cr->set_source_rgb(color.get_red(), color.get_green(), color.get_blue());
+      cr->set_line_width(stroke);
+      cr->set_line_join(Cairo::LINE_JOIN_ROUND);
+      cr->fill_preserve();
+      cr->stroke();
+      cr->pop_group_to_source();
+      cr->paint_with_alpha(color.get_alpha());
+    } else {
+      cr->set_source_rgba(color.get_red(), color.get_green(), color.get_blue(), color.get_alpha());
+      cr->fill();
+    }
     return Glib::wrap(gdk_pixbuf_get_from_surface(surface->cobj(), 0, 0, width, height));
   }
 
@@ -89,11 +102,11 @@ class IconFont {
 }  // namespace
 
 Glib::RefPtr<Gdk::Pixbuf> nerdIcon(std::initializer_list<std::string_view> identifiers, int height,
-                                   const Gdk::RGBA& color) {
+                                   const Gdk::RGBA& color, IconTarget target) {
   if (height <= 0 || height > 512) return {};
   static IconFont font;
   for (auto id : identifiers) {
-    if (auto icon = font.render(appName(id), height, color)) return icon;
+    if (auto icon = font.render(appName(id), height, color, target)) return icon;
   }
   return {};
 }

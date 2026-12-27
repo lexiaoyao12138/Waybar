@@ -24,6 +24,7 @@ std::string appName(std::string_view id) {
   if (name.find('.') != name.rfind('.')) name.erase(0, name.rfind('.') + 1);
   if (name == "telegramdesktop" || name == "telegram-desktop") return "telegram";
   if (name == "google-chrome" || name == "google-chrome-stable") return "chrome";
+  if (name == "foot" || name == "footclient") return "terminal";
   if (name == "chatgpt") return "openai";
   if (name == "code" || name == "visual-studio-code") return "vscode";
   if (name == "firefox-esr") return "firefox";

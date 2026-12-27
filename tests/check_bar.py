@@ -20,6 +20,10 @@ for module in report['right']:
 regions.sort()
 gaps=[b[0]-a[1]-1 for a,b in zip(regions,regions[1:])]
 assert gaps and all(gap==8*scale for gap in gaps),gaps
-workspaces=report.get('workspaces',[])
-assert workspaces and all(w['width']==24 and w['height']==24 for w in workspaces),workspaces
-print(f'Live {scale}x: module ink gaps {gaps}; {len(workspaces)} workspace targets all 24x24 logical pixels.')
+if 'tasks' in report:
+    targets = report['tasks']
+    assert all(w['width'] >= 28 and w['height'] == 24 for w in targets), targets
+else:
+    targets = report['workspaces']
+    assert targets and all(w['width'] == 24 and w['height'] == 24 for w in targets), targets
+print(f'Live {scale}x: module ink gaps {gaps}; {len(targets)} left targets checked.')

@@ -6,8 +6,7 @@
   "height": 32,
   "modules-left": [
     "custom/omarchy",
-    "niri/workspaces",
-    "niri/window"
+    "niri/workspaces"
   ],
   "center-anchor": "custom/clock",
   "modules-center": [
@@ -117,25 +116,16 @@
     ]
   },
   "niri/workspaces": {
-    "format": "{value}",
-    "format-icons": {
-      "default": "",
-      "1": "1",
-      "2": "2",
-      "3": "3",
-      "4": "4",
-      "5": "5",
-      "6": "6",
-      "7": "7",
-      "8": "8",
-      "9": "9",
-      "10": "0",
-      "active": "󱓻",
-      "focused": "󱓻"
-    },
-    "tooltip": false,
+    "format": "",
+    "current-only": true,
+    "disable-click": true,
     "optical-align": true,
-    "spacing": 8
+    "workspace-taskbar": {
+      "enable": true,
+      "nerd-icons": true,
+      "close-on-middle-click": false,
+      "icon-size": 18
+    }
   },
   "margin-top": 0,
   "margin-bottom": 0,
@@ -149,16 +139,6 @@
     "tooltip": false,
     "align": 0.5,
     "optical-align": true
-  },
-  "niri/window": {
-    "format": "",
-    "icon": true,
-    "icon-size": 18,
-    "tooltip": false,
-    "separate-outputs": true,
-    "show-empty": false,
-    "optical-align": true,
-    "icon-spacing": 0
   },
   "lexiaoyao/net-up": {
     "tooltip": false,

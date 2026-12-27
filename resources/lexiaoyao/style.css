@@ -91,13 +91,27 @@ menuitem:hover { background: rgba(255,255,255,0.10); }
 .metrics-value { font-family: "SF Pro Display"; font-size: 14px; font-weight: 600; font-feature-settings: "tnum"; }
 /* No baseline compensation on containers: each ink label centers its own drawing. */
 
-/* The left strip follows the same ink-to-ink rule, including workspace digits. */
 #custom-omarchy, #window, #custom-clock, #workspaces {
   padding: 0; margin: 0; min-width: 0;
 }
-/* All workspace targets remain 24x24, including the active background. */
 #workspaces button {
   padding: 0; margin: 0; min-width: 24px; min-height: 24px;
+}
+#workspaces button.niri-workspace {
+  min-width: 0;
+  background: transparent;
+}
+#workspaces button.niri-taskbar-btn {
+  margin: 0 2px;
+  border-radius: 6px;
+  background: transparent;
+}
+#workspaces button.niri-taskbar-btn:hover {
+  background: rgba(255,255,255,0.12);
+}
+#workspaces button.niri-taskbar-btn.focused {
+  background: rgba(255,255,255,0.20);
+  box-shadow: none;
 }
 .metrics-icon, .metrics-value { color: inherit; }
 #tray widget, #tray image { padding: 0; margin: 0; min-width: 0; }

@@ -11,6 +11,8 @@
 
 #include "modules/niri/backend.hpp"
 #include "modules/niri/workspaces.hpp"
+#include "util/nerd_icon.hpp"
+#include "util/optical_pixbuf.hpp"
 #include "util/tooltip.hpp"
 
 namespace waybar::modules::niri {
@@ -23,6 +25,10 @@ Workspace::Workspace(const Json::Value& workspace_data, Workspaces& manager)
   if (manager_.config()["workspace-taskbar"]["orientation"].asString() == "vertical") {
     box_.set_orientation(Gtk::ORIENTATION_VERTICAL);
     taskbar_box_.set_orientation(Gtk::ORIENTATION_VERTICAL);
+  }
+
+  if (manager_.config()["workspace-taskbar"]["enable"].asBool()) {
+    taskbar_box_.get_style_context()->add_class("niri-taskbar");
   }
 
   label_.setOpticalAlign(manager_.config()["optical-align"].asBool());
@@ -124,12 +130,12 @@ void Workspace::update(const Json::Value& data, const std::vector<Json::Value>& 
       }
     }
 
-    std::sort(my_windows.begin(), my_windows.end(), [](const Json::Value& a, const Json::Value& b) {
+    std::sort(my_windows.begin(), my_windows.end(), [](const auto& a, const auto& b) {
       const auto& la = a["layout"];
       const auto& lb = b["layout"];
       const bool ha = la.isObject() && la["pos_in_scrolling_layout"].isArray();
       const bool hb = lb.isObject() && lb["pos_in_scrolling_layout"].isArray();
-      if (!ha && !hb) return false;
+      if (!ha && !hb) return a["id"].asUInt64() < b["id"].asUInt64();
       if (!ha) return false;
       if (!hb) return true;
       const int col_a = la["pos_in_scrolling_layout"][0].asInt();
@@ -159,6 +165,7 @@ void Workspace::rebuildTaskbar(const std::vector<Json::Value>& my_windows) {
   const auto& taskbar_cfg = manager_.config()["workspace-taskbar"];
   const int icon_size = taskbar_cfg["icon-size"].isInt() ? taskbar_cfg["icon-size"].asInt() : 16;
 
+  const bool nerd_icons = taskbar_cfg["nerd-icons"].asBool();
   int position = 0;
   for (const auto& win : my_windows) {
     const auto win_id = win["id"].asUInt64();
@@ -173,6 +180,8 @@ void Workspace::rebuildTaskbar(const std::vector<Json::Value>& my_windows) {
       btn.set_relief(Gtk::RELIEF_NONE);
       btn.get_style_context()->add_class("niri-taskbar-btn");
       taskbar_box_.pack_start(btn, false, false, 0);
+      btn.property_scale_factor().signal_changed().connect([this] { manager_.dp.emit(); });
+      if (nerd_icons) btn.signal_style_updated().connect([this] { manager_.dp.emit(); });
       btn.show();
     }
     taskbar_box_.reorder_child(btn, position++);
@@ -184,10 +193,25 @@ void Workspace::rebuildTaskbar(const std::vector<Json::Value>& my_windows) {
     }
     util::set_tooltip_markup(btn, Glib::Markup::escape_text(title));
 
-    if (is_new || entry.app_id != app_id) {
+    const int scale = btn.get_scale_factor();
+    auto style = btn.get_style_context();
+    const auto color = style->get_color(style->get_state());
+    if (entry.app_id != app_id || entry.scale != scale || (nerd_icons && entry.color != color)) {
       entry.app_id = app_id;
-      auto pixbuf = loadIcon(app_id, icon_size);
-      if (pixbuf) entry.image.set(pixbuf);
+      entry.scale = scale;
+      entry.color = color;
+      const int size = icon_size * scale;
+      Glib::RefPtr<Gdk::Pixbuf> pixbuf;
+      if (nerd_icons) {
+        pixbuf = util::nerdIcon({app_id}, size, color, util::IconTarget::Window);
+        if (pixbuf && manager_.config()["optical-align"].asBool()) {
+          pixbuf = util::opticalPixbuf(pixbuf, scale);
+        }
+      }
+      if (!pixbuf) pixbuf = loadIcon(app_id, size);
+      if (pixbuf) {
+        entry.image.set(Gdk::Cairo::create_surface_from_pixbuf(pixbuf, scale, btn.get_window()));
+      }
       Gtk::Widget& child = pixbuf ? static_cast<Gtk::Widget&>(entry.image) : entry.label;
       if (btn.get_child() != &child) {
         if (btn.get_child() != nullptr) btn.remove();
@@ -224,6 +248,8 @@ void Workspace::rebuildTaskbar(const std::vector<Json::Value>& my_windows) {
         spdlog::error("Niri: error focusing window {}: {}", win_id, e.what());
       }
     });
+
+    if (!taskbar_cfg.get("close-on-middle-click", true).asBool()) continue;
 
     // Middle click closes the window. GtkButton only pairs press and release for the primary
     // button, and a release on a button that did not see the press must not close its window.

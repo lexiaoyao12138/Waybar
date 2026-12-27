@@ -35,6 +35,8 @@ class Workspace {
     Gtk::Image image;
     Gtk::Label label;
     std::string app_id;
+    int scale = 0;
+    Gdk::RGBA color;
     bool middle_pressed = false;
   };
 

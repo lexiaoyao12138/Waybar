@@ -31,6 +31,8 @@ inline void snapshotLayout(Gtk::Widget& window, const std::filesystem::path& pat
     auto* children=gtk_container_get_children(GTK_CONTAINER(widget));
     bool right=gtk_style_context_has_class(gtk_widget_get_style_context(widget),"modules-right");
     bool workspaces=std::string(gtk_widget_get_name(widget))=="workspaces";
+    bool tasks = gtk_style_context_has_class(gtk_widget_get_style_context(widget), "niri-taskbar");
+    if (tasks && !report.isMember("tasks")) report["tasks"] = Json::arrayValue;
     for(auto* node=children;node;node=node->next) {
       auto* child=GTK_WIDGET(node->data);
       if (!gtk_widget_get_visible(child)) continue;
@@ -39,6 +41,7 @@ inline void snapshotLayout(Gtk::Widget& window, const std::filesystem::path& pat
           name == "mpris" || name == "mpris-title") report["center"][name] = bounds(child);
       if(right) report["right"].append(bounds(child));
       if(workspaces && GTK_IS_BUTTON(child)) report["workspaces"].append(bounds(child));
+      if (tasks && GTK_IS_BUTTON(child)) report["tasks"].append(bounds(child));
       walk(child);
     }
     g_list_free(children);

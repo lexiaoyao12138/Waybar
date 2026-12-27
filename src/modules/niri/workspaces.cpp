@@ -99,6 +99,9 @@ void Workspaces::doUpdate() {
   spdlog::debug("[niri/workspaces] gIPC windows count: {}", gIPC->windows().size());
 
   const auto alloutputs = config_["all-outputs"].asBool();
+  const bool current_taskbar =
+      config_["current-only"].asBool() && config_["workspace-taskbar"]["enable"].asBool();
+  const auto* active = alloutputs ? "is_focused" : "is_active";
   const auto display_cond = config_["display-condition"].asString();
   const auto& all_workspaces = gIPC->workspaces();
   const auto& all_windows = gIPC->windows();
@@ -106,6 +109,8 @@ void Workspaces::doUpdate() {
   std::vector<const Json::Value*> my_workspaces;
   my_workspaces.reserve(all_workspaces.size());
   for (const auto& ws : all_workspaces) {
+    // Hidden task buttons can still intercept clicks after a workspace switch.
+    if (current_taskbar && !ws[active].asBool()) continue;
     std::string name;
     if (ws["name"]) {
       name = ws["name"].asString();

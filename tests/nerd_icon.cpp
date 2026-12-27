@@ -28,6 +28,7 @@ int main(int argc, char** argv) {
                             {"Discord_status_icon_1", "discord"},
                             {"/icons/google-chrome-symbolic.svg", "chrome"},
                             {"chatgpt", "openai"},
+                            {"foot", "terminal"},
                             {"Code", "vscode"}}) {
       auto icon = nerdIcon({id}, height, color, IconTarget::Window);
       auto reference =

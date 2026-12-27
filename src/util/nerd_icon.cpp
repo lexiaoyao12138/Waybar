@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <memory>
 #include <string>
 #include <unordered_map>
 
@@ -62,14 +63,32 @@ class IconFont {
     cairo_text_extents_t bounds;
     cairo_scaled_font_glyph_extents(font, &glyph, 1, &bounds);
     if (bounds.height <= 0 || bounds.width <= 0 || bounds.width > 4 * bounds.height) return {};
-    int width = std::max(1, static_cast<int>(std::round(height * bounds.width / bounds.height)));
+    const bool square = target == IconTarget::Taskbar;
+    const int width =
+        square ? height
+               : std::max(1, static_cast<int>(std::round(height * bounds.width / bounds.height)));
     auto surface = Cairo::ImageSurface::create(Cairo::FORMAT_ARGB32, width, height);
     auto cr = Cairo::Context::create(surface);
     const double stroke = target == IconTarget::Tray && name == "openai" ? bounds.height / 32 : 0;
-    cr->scale(width / (bounds.width + stroke), height / (bounds.height + stroke));
-    cr->translate(stroke / 2 - bounds.x_bearing, stroke / 2 - bounds.y_bearing);
-    cairo_set_scaled_font(cr->cobj(), font);
-    cairo_glyph_path(cr->cobj(), &glyph, 1);
+    if (square) {
+      cairo_set_scaled_font(cr->cobj(), font);
+      cairo_glyph_path(cr->cobj(), &glyph, 1);
+      double left, top, right, bottom;
+      cr->get_path_extents(left, top, right, bottom);
+      if (right <= left || bottom <= top) return {};
+      const std::unique_ptr<Cairo::Path> outline(cr->copy_path());
+      cr->begin_new_path();
+      const double scale = height / std::max(right - left, bottom - top);
+      cr->translate(width / 2.0, height / 2.0);
+      cr->scale(scale, scale);
+      cr->translate(-(left + right) / 2, -(top + bottom) / 2);
+      cr->append_path(*outline);
+    } else {
+      cr->scale(width / (bounds.width + stroke), height / (bounds.height + stroke));
+      cr->translate(stroke / 2 - bounds.x_bearing, stroke / 2 - bounds.y_bearing);
+      cairo_set_scaled_font(cr->cobj(), font);
+      cairo_glyph_path(cr->cobj(), &glyph, 1);
+    }
     if (stroke > 0) {
       cr->push_group();
       cr->set_source_rgb(color.get_red(), color.get_green(), color.get_blue());

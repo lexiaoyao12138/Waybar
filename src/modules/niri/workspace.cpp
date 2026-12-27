@@ -12,7 +12,6 @@
 #include "modules/niri/backend.hpp"
 #include "modules/niri/workspaces.hpp"
 #include "util/nerd_icon.hpp"
-#include "util/optical_pixbuf.hpp"
 #include "util/tooltip.hpp"
 
 namespace waybar::modules::niri {
@@ -203,12 +202,12 @@ void Workspace::rebuildTaskbar(const std::vector<Json::Value>& my_windows) {
       const int size = icon_size * scale;
       Glib::RefPtr<Gdk::Pixbuf> pixbuf;
       if (nerd_icons) {
-        pixbuf = util::nerdIcon({app_id}, size, color, util::IconTarget::Window);
-        if (pixbuf && manager_.config()["optical-align"].asBool()) {
-          pixbuf = util::opticalPixbuf(pixbuf, scale);
-        }
+        pixbuf = util::nerdIcon({app_id}, size, color, util::IconTarget::Taskbar);
       }
       if (!pixbuf) pixbuf = loadIcon(app_id, size);
+      if (!pixbuf && nerd_icons) {
+        pixbuf = util::nerdIcon({"window_maximize"}, size, color, util::IconTarget::Taskbar);
+      }
       if (pixbuf) {
         entry.image.set(Gdk::Cairo::create_surface_from_pixbuf(pixbuf, scale, btn.get_window()));
       }

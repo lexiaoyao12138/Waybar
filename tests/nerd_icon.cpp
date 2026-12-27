@@ -2,6 +2,7 @@
 
 #include <gtkmm/main.h>
 
+#include <algorithm>
 #include <cassert>
 #include <cstring>
 
@@ -16,6 +17,25 @@ static int ink(const Glib::RefPtr<Gdk::Pixbuf>& icon) {
   return alpha;
 }
 
+static void checkTaskbarIcon(const char* id, int size, const Gdk::RGBA& color) {
+  auto image = waybar::util::nerdIcon({id}, size, color, waybar::util::IconTarget::Taskbar);
+  assert(image && image->get_width() == size && image->get_height() == size);
+  int left = size, top = size, right = -1, bottom = -1;
+  for (int y = 0; y < size; ++y) {
+    const auto* row = image->get_pixels() + y * image->get_rowstride();
+    for (int x = 0; x < size; ++x) {
+      if (row[x * 4 + 3] <= 8) continue;
+      left = std::min(left, x);
+      right = std::max(right, x);
+      top = std::min(top, y);
+      bottom = std::max(bottom, y);
+    }
+  }
+  assert(std::abs(left + right + 1 - size) <= 1);
+  assert(std::abs(top + bottom + 1 - size) <= 1);
+  assert(std::max(right - left, bottom - top) + 1 == size);
+}
+
 int main(int argc, char** argv) {
   Gtk::Main gtk(argc, argv);
   using waybar::util::IconTarget;
@@ -23,6 +43,9 @@ int main(int argc, char** argv) {
   const Gdk::RGBA color("#126ab4");
   for (int scale : {1, 2}) {
     int height = 18 * scale;
+    for (auto id : {"firefox", "chatgpt", "foot", "window_maximize", "telegram", "discord"}) {
+      checkTaskbarIcon(id, height, color);
+    }
     for (auto [id, name] : {std::pair{"org.mozilla.Firefox.desktop", "firefox"},
                             {"org.telegram.TelegramDesktop", "telegram"},
                             {"Discord_status_icon_1", "discord"},

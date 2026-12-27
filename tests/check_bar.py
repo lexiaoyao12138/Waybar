@@ -22,7 +22,19 @@ gaps=[b[0]-a[1]-1 for a,b in zip(regions,regions[1:])]
 assert gaps and all(gap==8*scale for gap in gaps),gaps
 if 'tasks' in report:
     targets = report['tasks']
-    assert all(w['width'] >= 28 and w['height'] == 24 for w in targets), targets
+    assert all(w['width'] == 28 and w['height'] == 24 for w in targets), targets
+    assert all(b['x'] - a['x'] == 28 for a, b in zip(targets, targets[1:])), targets
+    for target in targets:
+        x = (target['x'] + 2) * scale
+        y = target['y'] * scale
+        side = 24 * scale
+        assert 2 * y + side == image.height, target
+        ink = [(i, j) for i in range(side) for j in range(side)
+               if max(pixels[x+i, y+j][:3]) > 120]
+        assert ink, target
+        for axis in zip(*ink):
+            assert min(axis) >= 3 * scale and max(axis) < side - 3 * scale, target
+            assert abs(min(axis) + max(axis) + 1 - side) <= 1, target
 else:
     targets = report['workspaces']
     assert targets and all(w['width'] == 24 and w['height'] == 24 for w in targets), targets

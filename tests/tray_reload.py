@@ -58,8 +58,10 @@ if __name__ == '__main__':
         events = root / 'owner.log'
         rule = ("type='signal',sender='org.freedesktop.DBus',member='NameOwnerChanged',"
                 "arg0='org.kde.StatusNotifierWatcher'")
+        host_rule = ("type='signal',interface='org.kde.StatusNotifierWatcher',"
+                     "member='StatusNotifierHostUnregistered'")
         with events.open('w') as output:
-            monitor = subprocess.Popen(['dbus-monitor', '--session', rule], stdout=output)
+            monitor = subprocess.Popen(['dbus-monitor', '--session', rule, host_rule], stdout=output)
         binary = os.environ.get('WAYBAR_BIN', 'build/waybar')
         with log.open('w') as output:
             wait_for(lambda: 'NameAcquired' in events.read_text())
@@ -81,6 +83,7 @@ if __name__ == '__main__':
             text = log.read_text()
             ownership_changes = events.read_text().count('member=NameOwnerChanged')
             assert ownership_changes == 1, ownership_changes
+            assert 'member=StatusNotifierHostUnregistered' not in events.read_text()
             assert text.count('Tray::onAdd') == 2 * (count + 1)
             assert 'CRITICAL' not in text
             app.terminate()

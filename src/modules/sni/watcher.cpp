@@ -89,10 +89,14 @@ gboolean Watcher::handleRegisterHost(Watcher* obj, GDBusMethodInvocation* invoca
                                           "D-Bus object path '%s' is not valid", object_path);
     return TRUE;
   }
+  // The local tray instances share a connection that survives widget replacement.
+  auto* connection = g_dbus_method_invocation_get_connection(invocation);
+  const auto* sender = g_dbus_method_invocation_get_sender(invocation);
+  if (g_strcmp0(sender, g_dbus_connection_get_unique_name(connection)) == 0) {
+    bus_name = sender;
+  }
   auto* watch = gfWatchFind(obj->hosts_, bus_name, object_path);
   if (watch != nullptr) {
-    g_warning("Status Notifier Host with bus name '%s' and object path '%s' is already registered",
-              bus_name, object_path);
     sn_watcher_complete_register_host(obj->watcher_, invocation);
     return TRUE;
   }

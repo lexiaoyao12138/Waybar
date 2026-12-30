@@ -14,13 +14,13 @@ class Watcher {
   ~Watcher();
 
   using singleton = std::shared_ptr<Watcher>;
-  static singleton getInstance() {
-    static std::weak_ptr<Watcher> weak;
+  static singleton current() { return instance_.lock(); }
 
-    std::shared_ptr<Watcher> strong = weak.lock();
+  static singleton getInstance() {
+    auto strong = current();
     if (!strong) {
       strong = std::shared_ptr<Watcher>(new Watcher());
-      weak = strong;
+      instance_ = strong;
     }
     return strong;
   }
@@ -47,6 +47,7 @@ class Watcher {
 
   void updateRegisteredItems(SnWatcher* obj);
 
+  static inline std::weak_ptr<Watcher> instance_;
   uint32_t bus_name_id_;
   GSList* hosts_ = nullptr;
   GSList* items_ = nullptr;

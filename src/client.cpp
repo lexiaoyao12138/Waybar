@@ -12,6 +12,9 @@
 #include "gtkmm/icontheme.h"
 #include "ext-idle-notify-v1-client-protocol.h"
 #include "idle-inhibit-unstable-v1-client-protocol.h"
+#ifdef HAVE_DBUSMENU
+#include "modules/sni/watcher.hpp"
+#endif
 #include "util/clara.hpp"
 #include "util/format.hpp"
 #include "util/hex_checker.hpp"
@@ -156,6 +159,9 @@ void waybar::Client::createBarsBatch() {
     }
   }
 
+#ifdef HAVE_DBUSMENU
+  if (!pending_outputs_.empty()) reload_watcher_.reset();
+#endif
   pending_outputs_.clear();
   bars_scheduled_ = false;
 }
@@ -430,6 +436,10 @@ int waybar::Client::main(int argc, char* argv[]) {
   gtk_app->hold();
   gtk_app->run();
   m_cssReloadHelper.reset();  // stop watching css file
+#ifdef HAVE_DBUSMENU
+  // Keep registrations alive until the replacement bars have acquired their watcher.
+  reload_watcher_ = modules::SNI::Watcher::current();
+#endif
   bars.clear();
   return 0;
 }

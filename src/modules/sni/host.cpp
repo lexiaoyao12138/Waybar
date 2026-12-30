@@ -5,9 +5,13 @@
 #include <algorithm>
 
 #include "modules/sni/item.hpp"
-#include "util/scope_guard.hpp"
 
 namespace waybar::modules::SNI {
+
+struct PendingRegistration {
+  Host* host;
+  Glib::RefPtr<Gio::Cancellable> cancel;
+};
 
 static const unsigned RETRY_DELAY_MS = 200;
 static const unsigned MAX_RETRIES = 10;
@@ -22,9 +26,8 @@ Host::Host(std::size_t id, const Json::Value& config, const Bar& bar,
            const std::function<void()>& on_reorder, const std::function<void()>& on_update)
     : bus_name_("org.kde.StatusNotifierHost-" + std::to_string(getpid()) + "-" +
                 std::to_string(id)),
-      object_path_("/StatusNotifierHost/" + std::to_string(id)),
-      bus_name_id_(Gio::DBus::own_name(Gio::DBus::BusType::BUS_TYPE_SESSION, bus_name_,
-                                       sigc::mem_fun(*this, &Host::busAcquired))),
+      bus_name_id_(Gio::DBus::own_name(Gio::DBus::BusType::BUS_TYPE_SESSION, bus_name_, {},
+                                       sigc::mem_fun(*this, &Host::nameAcquired))),
       config_(config),
       bar_(bar),
       ignore_list_(ignore_list),
@@ -57,8 +60,8 @@ Host::~Host() {
     Gio::DBus::unwatch_name(watcher_id_);
     watcher_id_ = 0;
   }
-  g_cancellable_cancel(cancellable_);
-  g_clear_object(&cancellable_);
+  if (cancellable_) cancellable_->cancel();
+  cancellable_.reset();
   if (watcher_ != nullptr) {
     g_signal_handlers_disconnect_by_data(watcher_, this);
   }
@@ -101,7 +104,7 @@ void Host::checkIgnoreList(const std::vector<std::string>& ignore_list,
   }
 }
 
-void Host::busAcquired(const Glib::RefPtr<Gio::DBus::Connection>& conn, const Glib::ustring& name) {
+void Host::nameAcquired(const Glib::RefPtr<Gio::DBus::Connection>& conn, const Glib::ustring& name) {
   watcher_id_ = Gio::DBus::watch_name(conn, "org.kde.StatusNotifierWatcher",
                                       sigc::mem_fun(*this, &Host::nameAppeared),
                                       sigc::mem_fun(*this, &Host::nameVanished));
@@ -109,24 +112,22 @@ void Host::busAcquired(const Glib::RefPtr<Gio::DBus::Connection>& conn, const Gl
 
 void Host::nameAppeared(const Glib::RefPtr<Gio::DBus::Connection>& conn, const Glib::ustring& name,
                         const Glib::ustring& name_owner) {
-  if (cancellable_ != nullptr) {
-    // TODO
-    return;
-  }
-  cancellable_ = g_cancellable_new();
+  if (cancellable_) return;
+  cancellable_ = Gio::Cancellable::create();
   // A proxy for the well-known name would follow every change of owner on its own and outlive
   // nameVanished meanwhile; watch_name already follows the name for us.
   watcher_owner_ = name_owner;
-  sn_watcher_proxy_new(conn->gobj(), G_DBUS_PROXY_FLAGS_NONE, watcher_owner_.c_str(),
-                       "/StatusNotifierWatcher", cancellable_, &Host::proxyReady, this);
+  sn_watcher_proxy_new(conn->gobj(), G_DBUS_PROXY_FLAGS_DO_NOT_LOAD_PROPERTIES,
+                       watcher_owner_.c_str(), "/StatusNotifierWatcher", cancellable_->gobj(),
+                       &Host::proxyReady, new PendingRegistration{this, cancellable_});
 }
 
 void Host::nameVanished(const Glib::RefPtr<Gio::DBus::Connection>& conn,
                         const Glib::ustring& name) {
   retry_connection_.disconnect();
   retry_count_ = 0;
-  g_cancellable_cancel(cancellable_);
-  g_clear_object(&cancellable_);
+  if (cancellable_) cancellable_->cancel();
+  cancellable_.reset();
   if (watcher_ != nullptr) {
     // The proxy may outlive this reference and must not call back into the host after that.
     g_signal_handlers_disconnect_by_data(watcher_, this);
@@ -136,21 +137,17 @@ void Host::nameVanished(const Glib::RefPtr<Gio::DBus::Connection>& conn,
 }
 
 void Host::proxyReady(GObject* src, GAsyncResult* res, gpointer data) {
-  GError* error = nullptr;
-  waybar::util::ScopeGuard error_deleter([&error]() {
-    if (error != nullptr) {
-      g_error_free(error);
-    }
-  });
-  SnWatcher* watcher = sn_watcher_proxy_new_finish(res, &error);
-  if (g_error_matches(error, G_IO_ERROR, G_IO_ERROR_CANCELLED) != 0) {
-    spdlog::error("Host: {}", error->message);
+  std::unique_ptr<PendingRegistration> pending(static_cast<PendingRegistration*>(data));
+  g_autoptr(GError) error = nullptr;
+  auto* watcher = sn_watcher_proxy_new_finish(res, &error);
+  if (pending->cancel->is_cancelled()) {
+    g_clear_object(&watcher);
     return;
   }
-  auto* host = static_cast<SNI::Host*>(data);
+  auto* host = pending->host;
   if (error != nullptr) {
     spdlog::error("Host: {}", error->message);
-    g_clear_object(&host->cancellable_);
+    host->cancellable_.reset();
     if (host->retry_count_ >= MAX_RETRIES) {
       spdlog::warn("Host: giving up on watcher proxy creation after {} retries",
                    host->retry_count_);
@@ -186,46 +183,54 @@ void Host::proxyReady(GObject* src, GAsyncResult* res, gpointer data) {
   }
   host->retry_count_ = 0;
   host->watcher_ = watcher;
-  sn_watcher_call_register_host(host->watcher_, host->object_path_.c_str(), host->cancellable_,
-                                &Host::registerHost, data);
+  g_signal_connect(watcher, "item-registered", G_CALLBACK(&Host::itemRegistered), host);
+  g_signal_connect(watcher, "item-unregistered", G_CALLBACK(&Host::itemUnregistered), host);
+  sn_watcher_call_register_host(watcher, host->bus_name_.c_str(), host->cancellable_->gobj(),
+                                &Host::registerHost, pending.release());
 }
 
 void Host::registerHost(GObject* src, GAsyncResult* res, gpointer data) {
-  GError* error = nullptr;
-  waybar::util::ScopeGuard error_deleter([&error]() {
-    if (error != nullptr) {
-      g_error_free(error);
-    }
-  });
+  std::unique_ptr<PendingRegistration> pending(static_cast<PendingRegistration*>(data));
+  g_autoptr(GError) error = nullptr;
   sn_watcher_call_register_host_finish(SN_WATCHER(src), res, &error);
-  if (g_error_matches(error, G_IO_ERROR, G_IO_ERROR_CANCELLED) != 0) {
-    spdlog::error("Host: {}", error->message);
+  if (pending->cancel->is_cancelled()) return;
+  if (error) spdlog::warn("Host: {}", error->message);
+
+  // The proxy's initial cache can predate our signal subscriptions.
+  auto* proxy = G_DBUS_PROXY(src);
+  auto* cancel = pending->cancel->gobj();
+  g_dbus_proxy_call(proxy, "org.freedesktop.DBus.Properties.Get",
+                    g_variant_new("(ss)", g_dbus_proxy_get_interface_name(proxy),
+                                  "RegisteredStatusNotifierItems"),
+                    G_DBUS_CALL_FLAGS_NONE, -1, cancel, &Host::itemsReady, pending.release());
+}
+
+void Host::itemsReady(GObject* src, GAsyncResult* res, gpointer data) {
+  std::unique_ptr<PendingRegistration> pending(static_cast<PendingRegistration*>(data));
+  g_autoptr(GError) error = nullptr;
+  g_autoptr(GVariant) reply = g_dbus_proxy_call_finish(G_DBUS_PROXY(src), res, &error);
+  if (pending->cancel->is_cancelled()) return;
+  if (error) {
+    spdlog::error("Host: failed to read registered items: {}", error->message);
     return;
   }
-  auto* host = static_cast<SNI::Host*>(data);
-  if (error != nullptr) {
-    spdlog::error("Host: {}", error->message);
-    return;
+  if (!g_variant_is_of_type(reply, G_VARIANT_TYPE("(v)"))) return;
+  g_autoptr(GVariant) items = nullptr;
+  g_variant_get(reply, "(v)", &items);
+  if (!g_variant_is_of_type(items, G_VARIANT_TYPE_STRING_ARRAY)) return;
+  spdlog::info("Host: Found {} pre-registered SNI items", g_variant_n_children(items));
+  GVariantIter iter;
+  g_variant_iter_init(&iter, items);
+  const char* service;
+  while (g_variant_iter_next(&iter, "&s", &service)) {
+    pending->host->addRegisteredItem(service);
   }
-  g_signal_connect(host->watcher_, "item-registered", G_CALLBACK(&Host::itemRegistered), data);
-  g_signal_connect(host->watcher_, "item-unregistered", G_CALLBACK(&Host::itemUnregistered), data);
-  auto* items = sn_watcher_dup_registered_items(host->watcher_);
-  if (items != nullptr) {
-    spdlog::info("Host: Found {} pre-registered SNI items", g_strv_length(items));
-    for (uint32_t i = 0; items[i] != nullptr; i += 1) {
-      spdlog::info("Host: Processing pre-registered item: {}", items[i]);
-      host->addRegisteredItem(items[i]);
-    }
-  }
-  g_strfreev(items);
 }
 
 void Host::itemRegistered(SnWatcher* watcher, const gchar* service, gpointer data) {
   auto* host = static_cast<SNI::Host*>(data);
   spdlog::info("Host::itemRegistered called with service: {}", service);
   host->addRegisteredItem(service);
-  // host->checkIgnoreList(host->ignore_list_, std::bind(&Host::itemUnregistered, host,
-  // std::placeholders::_1, std::placeholders::_2, data));
 }
 
 void Host::itemUnregistered(SnWatcher* watcher, const gchar* service, gpointer data) {

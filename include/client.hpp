@@ -19,6 +19,12 @@ struct ext_background_effect_manager_v1;
 
 namespace waybar {
 
+#ifdef HAVE_DBUSMENU
+namespace modules::SNI {
+class Watcher;
+}
+#endif
+
 class Client {
  public:
   static Client* inst();
@@ -70,6 +76,9 @@ class Client {
   sigc::connection monitor_removed_connection_;
   std::list<waybar_output*> pending_outputs_;
   bool bars_scheduled_ = false;
+#ifdef HAVE_DBUSMENU
+  std::shared_ptr<modules::SNI::Watcher> reload_watcher_;
+#endif
 };
 
 }  // namespace waybar

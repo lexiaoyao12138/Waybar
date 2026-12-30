@@ -26,11 +26,12 @@ class Host {
   void reorderItems();
 
  private:
-  void busAcquired(const Glib::RefPtr<Gio::DBus::Connection>&, const Glib::ustring&);
+  void nameAcquired(const Glib::RefPtr<Gio::DBus::Connection>&, const Glib::ustring&);
   void nameAppeared(const Glib::RefPtr<Gio::DBus::Connection>&, const Glib::ustring&,
                     const Glib::ustring&);
   void nameVanished(const Glib::RefPtr<Gio::DBus::Connection>&, const Glib::ustring&);
   static void proxyReady(GObject*, GAsyncResult*, gpointer);
+  static void itemsReady(GObject*, GAsyncResult*, gpointer);
   static void registerHost(GObject*, GAsyncResult*, gpointer);
   static void itemRegistered(SnWatcher*, const gchar*, gpointer);
   static void itemUnregistered(SnWatcher*, const gchar*, gpointer);
@@ -44,11 +45,10 @@ class Host {
 
   std::vector<std::unique_ptr<Item>> items_;
   const std::string bus_name_;
-  const std::string object_path_;
   std::size_t bus_name_id_;
-  // Only set by busAcquired(), which never runs without a session bus.
+  // Only set by nameAcquired(), which never runs without a session bus.
   std::size_t watcher_id_ = 0;
-  GCancellable* cancellable_ = nullptr;
+  Glib::RefPtr<Gio::Cancellable> cancellable_;
   SnWatcher* watcher_ = nullptr;
   // Unique name of the current owner of org.kde.StatusNotifierWatcher; the proxy is bound to it.
   Glib::ustring watcher_owner_;
